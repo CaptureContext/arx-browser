@@ -17,18 +17,24 @@ internal struct MainPanePicture: Equatable, @unchecked Sendable {
 	internal var header: CGImage?
 	internal var page: CGImage?
 
+	/// Whether the pane was behind a Peek (DEV-1536): its header is pictured as it was drawn,
+	/// scaled back and dimmed. The pane's frame is its full size.
+	internal var isReceded: Bool
+
 	internal init(
 		tabID: BrowserCore.Tab.ID,
 		frame: CGRect,
 		headerHeight: CGFloat,
 		header: CGImage? = nil,
-		page: CGImage? = nil
+		page: CGImage? = nil,
+		isReceded: Bool = false
 	) {
 		self.tabID = tabID
 		self.frame = frame
 		self.headerHeight = headerHeight
 		self.header = header
 		self.page = page
+		self.isReceded = isReceded
 	}
 
 	internal static func == (lhs: Self, rhs: Self) -> Bool {
@@ -37,6 +43,7 @@ internal struct MainPanePicture: Equatable, @unchecked Sendable {
 		&& lhs.headerHeight == rhs.headerHeight
 		&& lhs.header === rhs.header
 		&& lhs.page === rhs.page
+		&& lhs.isReceded == rhs.isReceded
 	}
 
 	/// Where its header is, in the page card from its top-left.
@@ -137,6 +144,7 @@ internal struct MainPanePicturesView: View {
 						shape.strokeBorder(BrowserTheme.pageBorder, lineWidth: BrowserMetrics.PageCard.borderWidth)
 					}
 				}
+				.recededPane(picture.isReceded)
 				.offset(x: picture.frame.minX, y: picture.frame.minY)
 			}
 		}

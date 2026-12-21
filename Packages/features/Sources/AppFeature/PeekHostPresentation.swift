@@ -122,7 +122,7 @@ internal struct PeekHostPresentation: ViewModifier {
 			.environment(\.browserRecedingPage, BrowserRecedingPage(shown.compactMap { peek in
 				peek.parentID != nil || peek.phase == .releasing || peek.phase == .dismissing
 				? nil
-				: .init(paneID: peek.source.paneID, tabID: peek.source.tabID)
+				: .init(paneID: peek.source.paneID, tabID: peek.source.tabID, peekID: peek.id)
 			}))
 
 			// Under a card grown to the tab's page, the page behind comes back at once, covered.
@@ -192,7 +192,14 @@ internal struct PeekHostPresentation: ViewModifier {
 				}
 			}
 			.onAppear {
-				pinch.didStep = { [blurFader, closeBlurFader] scale in
+				pageAreaMotion.recedingTabs = { [store, windowID] arrival in
+					Set(store.peeks.compactMap { peek in
+						peek.source.windowID == windowID && peek.arrives(with: arrival) ? peek.source.tabID?.rawValue : nil
+					})
+				}
+				pinch.didStep = { [weak pinch, blurFader, closeBlurFader] scale in
+					// Only the page behind the pinched Peek clears (DEV-1536).
+					blurFader.owner = pinch?.ownerID
 					blurFader.fraction = BrowserPeekPinch.underlay(scale: scale).blurFraction
 					closeBlurFader.fraction = BrowserPeekPinch.restoration(scale: scale)
 				}

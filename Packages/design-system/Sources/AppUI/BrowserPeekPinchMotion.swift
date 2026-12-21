@@ -218,6 +218,12 @@ public final class BrowserPeekPinchMotion {
 		self.untrackedScale = scale
 	}
 
+	/// Whether the page behind `peekID`'s Peek follows this motion: only the pinched Peek's own
+	/// does (DEV-1536). One that names no Peek follows any.
+	public func follows(_ peekID: UUID?) -> Bool {
+		peekID == nil || ownerID == peekID
+	}
+
 	/// Whether a spring is moving the card.
 	public var isSettling: Bool { settle != nil }
 

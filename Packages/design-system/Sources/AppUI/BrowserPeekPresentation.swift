@@ -15,18 +15,24 @@ import SwiftUI
 public struct BrowserRecedingPage: Equatable, Sendable {
 	public var paneID: UUID
 	public var tabID: BrowserCore.Tab.ID?
+	public var peekID: UUID?
 	public var others: [Entry]
 
 	public struct Entry: Equatable, Sendable {
 		public var paneID: UUID
 		public var tabID: BrowserCore.Tab.ID?
 
+		/// The Peek over the page, whose pinch alone the page follows (DEV-1536).
+		public var peekID: UUID?
+
 		public init(
 			paneID: UUID,
-			tabID: BrowserCore.Tab.ID?
+			tabID: BrowserCore.Tab.ID?,
+			peekID: UUID? = nil
 		) {
 			self.paneID = paneID
 			self.tabID = tabID
+			self.peekID = peekID
 		}
 
 		fileprivate func isShown(
@@ -44,6 +50,7 @@ public struct BrowserRecedingPage: Equatable, Sendable {
 	) {
 		self.paneID = paneID
 		self.tabID = tabID
+		self.peekID = nil
 		self.others = []
 	}
 
@@ -52,6 +59,7 @@ public struct BrowserRecedingPage: Equatable, Sendable {
 		guard let first = entries.first else { return nil }
 		self.paneID = first.paneID
 		self.tabID = first.tabID
+		self.peekID = first.peekID
 		self.others = Array(entries.dropFirst())
 	}
 
@@ -60,8 +68,23 @@ public struct BrowserRecedingPage: Equatable, Sendable {
 		inPane paneID: UUID,
 		tabID: BrowserCore.Tab.ID?
 	) -> Bool {
-		Entry(paneID: self.paneID, tabID: self.tabID).isShown(inPane: paneID, tabID: tabID)
-		|| others.contains { $0.isShown(inPane: paneID, tabID: tabID) }
+		entry(inPane: paneID, tabID: tabID) != nil
+	}
+
+	/// The Peek over the page of a pane that shows `tabID`, or nothing.
+	public func peekID(
+		inPane paneID: UUID,
+		tabID: BrowserCore.Tab.ID?
+	) -> UUID? {
+		entry(inPane: paneID, tabID: tabID)?.peekID
+	}
+
+	private func entry(
+		inPane paneID: UUID,
+		tabID: BrowserCore.Tab.ID?
+	) -> Entry? {
+		([Entry(paneID: self.paneID, tabID: self.tabID, peekID: peekID)] + others)
+			.first { $0.isShown(inPane: paneID, tabID: tabID) }
 	}
 }
 
@@ -196,7 +219,11 @@ private struct BrowserPeekRecede: ViewModifier {
 	fileprivate func body(content: Content) -> some View {
 		let recedes = recedingPage?.isShown(inPane: paneID, tabID: tabID) == true
 		content
-			.modifier(BrowserPeekRecedeAmount(recedes: recedes, reduceMotion: reduceMotion))
+			.modifier(BrowserPeekRecedeAmount(
+				recedes: recedes,
+				peekID: recedingPage?.peekID(inPane: paneID, tabID: tabID),
+				reduceMotion: reduceMotion
+			))
 
 			// Only a Peek opening or closing animates its page. The pane showing another tab
 			// shows it as it is, behind its own Peek or sharp, at once (DEV-1528): the tab before
@@ -220,6 +247,7 @@ private struct BrowserPeekRecede: ViewModifier {
 /// so a frame of the pinch renders this modifier alone, and nothing of the page.
 private struct BrowserPeekRecedeAmount: ViewModifier {
 	private let recedes: Bool
+	private let peekID: UUID?
 	private let reduceMotion: Bool
 
 	@Environment(\.browserPeekPinchMotion)
@@ -227,18 +255,22 @@ private struct BrowserPeekRecedeAmount: ViewModifier {
 
 	fileprivate init(
 		recedes: Bool,
+		peekID: UUID?,
 		reduceMotion: Bool
 	) {
 		self.recedes = recedes
+		self.peekID = peekID
 		self.reduceMotion = reduceMotion
 	}
 
 	fileprivate func body(content: Content) -> some View {
 		let _ = RenderTrace.body("BrowserPeekRecedeAmount")
 
-		// Read only while receding, so a pinch over another pane's Peek renders nothing here.
+		// Read only behind the pinched Peek, so a pinch over another pane's Peek renders nothing
+		// here, and leaves this page behind its own (DEV-1536).
+		let follows: Bool = recedes && motion?.follows(peekID) == true
 		let underlay: BrowserPeekPinch.Underlay = recedes
-		? BrowserPeekPinch.underlay(scale: motion?.scale ?? 1, reduceMotion: reduceMotion)
+		? BrowserPeekPinch.underlay(scale: follows ? motion?.scale ?? 1 : 1, reduceMotion: reduceMotion)
 		: .init(recede: 0, scale: 1, blurFraction: 0, opacity: 1)
 		content
 			// Blurred rather than covered (25 Nov 2026): the page stays itself, out of focus. An

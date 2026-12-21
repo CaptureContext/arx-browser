@@ -103,6 +103,9 @@ public struct BrowserSurface: NSViewRepresentable {
 	@Environment(\.browserSurfaceBlurFader)
 	private var blurFader
 
+	@Environment(\.browserSurfaceBlurOwner)
+	private var blurOwner
+
 	@Environment(\.browserSurfaceBlurEaseIn)
 	private var blurEaseIn
 
@@ -146,7 +149,7 @@ public struct BrowserSurface: NSViewRepresentable {
 
 		let isSuppressed = suppressedTabs.contains(tabID)
 		if let blurFader {
-			blurFader.register(view, radius: blurRadius)
+			blurFader.register(view, radius: blurRadius, owner: blurOwner)
 		} else {
 			SurfaceBlur.apply(radius: blurRadius, to: view, easesIn: blurEaseIn, easesOut: blurEasesOut)
 		}
@@ -570,6 +573,19 @@ public final class BrowserSurfaceStageController {
 		didSet { view?.isHeldForTransition = isHeldForTransition }
 	}
 
+	/// How the staged page looks behind the Peek that comes in over it with a space transition
+	/// (DEV-1536): as the page behind a Peek does at rest. Nil shows it as it is.
+	public var recession: BrowserSurfaceRecession? {
+		didSet { if recession != oldValue { view?.recession = recession } }
+	}
+
+	/// Asks for the staged page again when the stage is still empty (DEV-1536): the engine leaves
+	/// a page where it is while its last host is still in the window, as a pane animating out is.
+	public func retry() {
+		guard let view, view.window != nil, let tabID, view.subviews.isEmpty else { return }
+		client.stage(tabID, view)
+	}
+
 	/// Keeps a page drawing out of sight, or, presented, shows it until a host takes it.
 	///
 	/// A page that has only just come into the window has nothing to show yet: presented at
@@ -606,6 +622,7 @@ public final class BrowserSurfaceStageController {
 		guard let view, view.window != nil else { return }
 		view.isShownForTransition = isShownForTransition
 		view.isHeldForTransition = isHeldForTransition
+		view.recession = recession
 		guard waitsForFrame else {
 			view.isPresented = isPresented
 			client.stage(tabID, view)
@@ -703,6 +720,15 @@ private final class StageView: NSView {
 		}
 	}
 
+	/// Behind the Peek coming in over it (DEV-1536).
+	fileprivate var recession: BrowserSurfaceRecession? {
+		didSet {
+			guard recession != oldValue else { return }
+			SurfaceBlur.apply(radius: recession?.blurRadius ?? 0, to: self, eases: false)
+			updateOpacity(pageCount: subviews.count)
+		}
+	}
+
 	/// The drag types taken from each staged page while it's out of sight.
 	private var takenDragTypes: [ObjectIdentifier: [NSPasteboard.PasteboardType]] = [:]
 
@@ -751,7 +777,7 @@ private final class StageView: NSView {
 	private func updateOpacity(pageCount: Int) {
 		guard !isTornDown else { return }
 		let shows: Bool = isShownForTransition || (isPresented && !isHeldForTransition)
-		let opacity: CGFloat = shows && pageCount > 0 ? 1 : 0
+		let opacity: CGFloat = shows && pageCount > 0 ? recession?.opacity ?? 1 : 0
 		if alphaValue != opacity { alphaValue = opacity }
 	}
 
@@ -1157,6 +1183,16 @@ public final class BrowserSurfaceBlurFader {
 	private struct Host {
 		weak var view: NSView?
 		var radius: CGFloat
+		var owner: UUID?
+	}
+
+	/// The Peek being pinched: only the pages behind it follow `fraction`, and the pages behind
+	/// other panes' Peeks keep their blur (DEV-1536). Nil scales every page.
+	public var owner: UUID? {
+		didSet {
+			guard owner != oldValue, fraction != 1 else { return }
+			apply()
+		}
 	}
 
 	/// 1 is each page's full radius, 0 sharp.
@@ -1180,12 +1216,14 @@ public final class BrowserSurfaceBlurFader {
 
 	fileprivate func register(
 		_ view: NSView,
-		radius: CGFloat
+		radius: CGFloat,
+		owner: UUID? = nil
 	) {
 		let id = ObjectIdentifier(view)
 		let previous = hosts[id]?.radius
-		hosts[id] = radius > 0 ? Host(view: view, radius: radius) : nil
-		let shown: CGFloat = radius > 0 ? Self.radius(radius, fraction: fraction) : 0
+		let host = Host(view: view, radius: radius, owner: owner)
+		hosts[id] = radius > 0 ? host : nil
+		let shown: CGFloat = radius > 0 ? self.radius(of: host) : 0
 		SurfaceBlur.apply(radius: shown, to: view, eases: previous.map { $0 != radius } ?? true)
 	}
 
@@ -1193,8 +1231,13 @@ public final class BrowserSurfaceBlurFader {
 		hosts = hosts.filter { $0.value.view != nil }
 		for host in hosts.values {
 			guard let view = host.view else { continue }
-			SurfaceBlur.apply(radius: Self.radius(host.radius, fraction: fraction), to: view, eases: false)
+			SurfaceBlur.apply(radius: radius(of: host), to: view, eases: false)
 		}
+	}
+
+	private func radius(of host: Host) -> CGFloat {
+		let follows: Bool = owner == nil || host.owner == nil || host.owner == owner
+		return Self.radius(host.radius, fraction: follows ? fraction : 1)
 	}
 
 	/// The filter stays on, barely, at a fraction of 0, so fingers that close and open again
@@ -1204,6 +1247,30 @@ public final class BrowserSurfaceBlurFader {
 		fraction: CGFloat
 	) -> CGFloat {
 		max(radius * fraction, 0.01)
+	}
+}
+
+/// How a page looks behind a Peek, for a page a space transition brings in (DEV-1536). The
+/// transition scales it back itself, with its layer.
+public struct BrowserSurfaceRecession: Equatable, Sendable {
+	public var opacity: CGFloat
+	public var blurRadius: CGFloat
+
+	public init(
+		opacity: CGFloat,
+		blurRadius: CGFloat
+	) {
+		self.opacity = opacity
+		self.blurRadius = blurRadius
+	}
+
+	/// Blurs a layer as a page behind a Peek is, such as a picture of its header.
+	@MainActor
+	public static func blur(
+		_ layer: CALayer,
+		radius: CGFloat
+	) {
+		SurfaceBlur.apply(radius: radius, to: layer, eases: false)
 	}
 }
 
@@ -1231,7 +1298,16 @@ private enum SurfaceBlur {
 	) {
 		view.wantsLayer = true
 		guard let layer = view.layer else { return }
+		apply(radius: radius, to: layer, eases: eases, easesIn: easesIn, easesOut: easesOut)
+	}
 
+	static func apply(
+		radius: CGFloat,
+		to layer: CALayer,
+		eases: Bool = true,
+		easesIn: TimeInterval? = nil,
+		easesOut: Bool = false
+	) {
 		let current = (layer.filters?.first { ($0 as? NSObject)?.value(forKey: "name") as? String == filterName } as? NSObject)
 		let currentRadius = (current?.value(forKey: "inputRadius") as? CGFloat) ?? 0
 		guard currentRadius != radius else { return }
@@ -1325,6 +1401,10 @@ extension EnvironmentValues {
 	/// as a pinch closing a Peek clears the blur behind it (29 Nov 2026). Nil keeps the radius.
 	@Entry
 	public var browserSurfaceBlurFader: BrowserSurfaceBlurFader? = nil
+
+	/// The Peek the page is behind, whose pinch alone clears its blur (DEV-1536).
+	@Entry
+	public var browserSurfaceBlurOwner: UUID? = nil
 
 	/// How long a sharp page takes to reach `browserSurfaceBlurRadius`, as a closing Peek's page
 	/// does (DEV-1509); nil blurs it at once, as the page behind a Peek does.

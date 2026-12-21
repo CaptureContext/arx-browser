@@ -248,6 +248,7 @@ public struct ViewerView: View {
 			\.browserSurfaceBlurRadius,
 			recedingPage?.isShown(inPane: pane.id, tabID: pane.item.tab?.id) == true ? BrowserMetrics.Peek.backgroundBlurRadius : 0
 		)
+		.environment(\.browserSurfaceBlurOwner, recedingPage?.peekID(inPane: pane.id, tabID: pane.item.tab?.id))
 		.browserRecedesBehindPeek(paneID: pane.id, tabID: pane.item.tab?.id)
 		.environment(\.browserSurfaceIsInteractive, isInteractive)
 

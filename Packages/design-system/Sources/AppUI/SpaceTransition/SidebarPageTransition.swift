@@ -150,10 +150,20 @@ public final class BrowserPageAreaMotion {
 	/// what a Peek coming in with it is framed over (DEV-1517).
 	public var cardFrame: CGRect?
 
+	/// The page card's place goes while the page area moves (DEV-1536): the page area coming in
+	/// has a pane behind a Peek, whose margin would show the place, which goes at the hand-off.
+	public var hidesPlace: Bool
+
+	/// The tabs of an arrival that a parked Peek comes in over (DEV-1536): their panes come in
+	/// receded behind it, as they stand once the window shows them. Set by the window's Peek host.
+	@ObservationIgnored
+	public var recedingTabs: (@MainActor (BrowserPageAreaArrival) -> Set<UUID>)?
+
 	public init() {
 		self.isMoving = false
 		self.arrival = nil
 		self.cardFrame = nil
+		self.hidesPlace = false
 	}
 }
 
@@ -237,6 +247,7 @@ private struct PageAreaMotionPlace: ViewModifier {
 	private var keepsPlace
 
 	func body(content: Content) -> some View {
+		let keepsPlace: Bool = keepsPlace && motion?.hidesPlace != true
 		content.opacity(BrowserPagePlace.isShown(isMoving: motion?.isMoving == true, keepsPlace: keepsPlace) ? 1 : 0)
 	}
 }
