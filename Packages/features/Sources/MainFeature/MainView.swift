@@ -454,6 +454,18 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 							onDeveloperHeader: { store.send(.panes(.ui(.developerHeader($0, $1)))) }
 						)
 						.modifier(MainSiteMenuEnvironment(store: store))
+						// The page area moving with the sidebar between spaces, over the page (DEV-1433).
+						// Its cards stand in for pages and headers, so the live pages coming in and their Peeks
+						// lie over them: on top, the pages' pictures covered the Peeks until the end (DEV-1536).
+						.overlay {
+							if effectiveSpaceTransition != .instant {
+								MainSpaceTransitionOverlay(transition: spaceTransition)
+									.environment(\.browserChromeReveal, .init(reveal: spaceReveal) { [store] id in
+										store.sidebar.organization.appearance(ofSpace: .init(rawValue: id))
+									})
+							}
+						}
+
 						.overlay {
 							MainPageStage(staging: pageStaging)
 						}
@@ -468,16 +480,6 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 						// The tab content coming in with the space coming in, its Peek (DEV-1529).
 						.overlay {
 							MainIncomingTabContent(showsDeveloperHeaders: store.showsDeveloperHeader)
-						}
-
-						// The page area moving with the sidebar between spaces, over the page (DEV-1433).
-						.overlay {
-							if effectiveSpaceTransition != .instant {
-								MainSpaceTransitionOverlay(transition: spaceTransition)
-									.environment(\.browserChromeReveal, .init(reveal: spaceReveal) { [store] id in
-										store.sidebar.organization.appearance(ofSpace: .init(rawValue: id))
-									})
-							}
 						}
 
 						// The window's pop-ups centre on the page, not the window (DEV-1260).
