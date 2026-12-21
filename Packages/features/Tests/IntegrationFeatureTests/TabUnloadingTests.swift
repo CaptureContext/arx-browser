@@ -406,9 +406,25 @@ internal struct TabUnloadingTests {
 	}
 
 	@Test
-	internal func withoutOptimizationOnlyCriticalMemoryUnloads() async {
-		let engine = FakeEngine(loaded: [1, 2], unloaded: [])
+	internal func withoutOptimizationTabsUnloadAfterTheDelayTheyWereGiven() async {
+		let engine = FakeEngine(loaded: [1, 2, 3], unloaded: [])
 		var state = state(delay: .oneHour)
+		state.settings.$general.withLock { $0.memoryOptimization = .none }
+		state.tabUnloading.hiddenSince = [
+			Self.tab(2): Self.now.addingTimeInterval(-61 * 60),
+			Self.tab(3): Self.now.addingTimeInterval(-59 * 60),
+		]
+		let store = store(state, engine: engine)
+
+		await store.send(.tabLifecycle(.unloadIdleTabs))
+		await store.receive(\.tabLifecycle.event.tabUnloadSweepFinished)
+		expectNoDifference(engine.calls.value, [.init(id: Self.tab(2), reason: .inactive)])
+	}
+
+	@Test
+	internal func withoutOptimizationOrADelayOnlyCriticalMemoryUnloads() async {
+		let engine = FakeEngine(loaded: [1, 2], unloaded: [])
+		var state = state(delay: .never)
 		state.settings.$general.withLock { $0.memoryOptimization = .none }
 		state.tabUnloading.hiddenSince = [Self.tab(2): Self.now.addingTimeInterval(-24 * 60 * 60)]
 		let store = store(state, engine: engine)
@@ -440,8 +456,7 @@ internal struct TabUnloadingTests {
 		await store.receive(\.tabLifecycle.event.tabUnloadSweepFinished)
 
 		let unloaded: Set<BrowserCore.Tab.ID> = switch level {
-		case .none: []
-		case .soft, .regular: [Self.tab(3)]
+		case .none, .soft, .regular: [Self.tab(3)]
 		case .chromium: [Self.tab(2), Self.tab(3)]
 		}
 		expectNoDifference(Set(engine.calls.value.map(\.id)), unloaded)
@@ -471,6 +486,39 @@ internal struct TabUnloadingTests {
 
 		await store.send(.settings(.advanced(.ui(.memoryOptimization(.chromium))))).finish()
 		expectNoDifference(plans.value.last, .init())
+	}
+
+	/// No optimization saves nothing early: a first warning changes nothing, and a tab that
+	/// unloads leaves the pages kept drawn.
+	@Test
+	internal func withoutOptimizationPagesStayDrawnUntilTheyUnloadOrMemoryIsCritical() async {
+		let plans = LockIsolated<[PageKeepPlan]>([])
+		var state = state(delay: .oneHour)
+		state.tabUnloading.isRunning = true
+		state.tabUnloading.hiddenSince = [
+			Self.tab(2): Self.now.addingTimeInterval(-59 * 60),
+			Self.tab(3): Self.now.addingTimeInterval(-61 * 60),
+		]
+		let store = store(state, engine: FakeEngine(loaded: [1, 2, 3], unloaded: [])) {
+			$0.browserEngine.keepPages = { plan in plans.withValue { $0.append(plan) } }
+		}
+
+		await store.send(.settings(.advanced(.ui(.memoryOptimization(.none))))).finish()
+		await store.send(.tabLifecycle(.event(.memoryPressureChanged(.warning)))).finish()
+		expectNoDifference(plans.value, [
+			.init(keepsAllRunning: true, running: [Self.tab(1)], drawn: [Self.tab(1), Self.tab(2), Self.tab(3)]),
+		])
+
+		await store.send(.tabLifecycle(.unloadIdleTabs)).finish()
+		expectNoDifference(plans.value.last, .init(
+			keepsAllRunning: true,
+			running: [Self.tab(1)],
+			drawn: [Self.tab(1), Self.tab(2)]
+		))
+
+		await store.send(.tabLifecycle(.event(.memoryPressureChanged(.critical)))).finish()
+		#expect(plans.value.last?.drawn == [])
+		#expect(plans.value.last?.keepsAllRunning == true)
 	}
 
 	@Test
