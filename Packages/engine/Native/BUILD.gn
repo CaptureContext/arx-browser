@@ -84,6 +84,8 @@ source_set("arx") {
     "page_zoom_bridge.mm",
     "page_unload_bridge.h",
     "page_unload_bridge.mm",
+    "page_keep_bridge.h",
+    "page_keep_bridge.mm",
     "page_menu_bridge.h",
     "page_menu_bridge.mm",
     "context_menu_bridge.h",

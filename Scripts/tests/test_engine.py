@@ -58,6 +58,7 @@ from Scripts.engine.device_chooser_overlay import patches as device_chooser_patc
 from Scripts.engine.live_connection_overlay import patches as live_connection_patches
 from Scripts.engine.bfcache_media_session_overlay import patches as bfcache_media_session_patches
 from Scripts.engine.file_stream_guard_overlay import patches as file_stream_guard_patches
+from Scripts.engine.hidden_frame_overlay import patches as hidden_frame_patches
 from Scripts.engine.occluded_frame_overlay import patches as occluded_frame_patches
 from Scripts.engine.translucent_backgrounds_overlay import patches as translucent_backgrounds_patches
 from Scripts.engine.popup_blocker_overlay import patches as popup_blocker_patches
@@ -504,7 +505,7 @@ class EngineOverlayTests(unittest.TestCase):
                                      *((relative, definition, None)
                                        for relative, definitions in CONTENT_BLOCKING_UPSTREAM_USES.items()
                                        for definition in definitions),
-                                     *private_extension_routing_patches(), *notification_patches(), *protected_media_patches(), *device_chooser_patches(), *http_auth_prompt_patches(), *cast_patches(), *live_connection_patches(), *bfcache_media_session_patches(), *dark_pages_patches(), *widevine_answer_patches(), *file_stream_guard_patches(), *occluded_frame_patches(), *translucent_backgrounds_patches(), *popup_blocker_patches(), *user_data_dir_key_patches(),
+                                     *private_extension_routing_patches(), *notification_patches(), *protected_media_patches(), *device_chooser_patches(), *http_auth_prompt_patches(), *cast_patches(), *live_connection_patches(), *bfcache_media_session_patches(), *dark_pages_patches(), *widevine_answer_patches(), *file_stream_guard_patches(), *occluded_frame_patches(), *hidden_frame_patches(), *translucent_backgrounds_patches(), *popup_blocker_patches(), *user_data_dir_key_patches(),
                                      # DEV-1562: page tones share one upstream anchor with dark pages, written once.
                                      *(patch for patch in page_tones_patches()
                                        if patch[:2] not in {dark[:2] for dark in dark_pages_patches()}),

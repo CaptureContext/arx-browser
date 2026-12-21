@@ -173,6 +173,9 @@ internal struct ChromiumOptionalExports {
 	/// DEV-1487 (the Apple Passwords experiment; only its builds register a provider).
 	internal var signInProvider: ChromiumSignInProviderFunctions?
 
+	/// DEV-1539.
+	internal var pageKeep: ChromiumPageKeepFunctions?
+
 	internal init(
 		contentBlocking: ChromiumContentBlockingFunction? = nil,
 		linkExtensionItems: ChromiumLinkExtensionItemsFunction? = nil,
@@ -209,7 +212,8 @@ internal struct ChromiumOptionalExports {
 		copyPageSelection: ChromiumCopyPageSelectionFunction? = nil,
 		pagelessPopups: ChromiumPagelessPopupFunctions? = nil,
 		setBeforeProfilesHandler: ChromiumSetBeforeProfilesHandlerFunction? = nil,
-		signInProvider: ChromiumSignInProviderFunctions? = nil
+		signInProvider: ChromiumSignInProviderFunctions? = nil,
+		pageKeep: ChromiumPageKeepFunctions? = nil
 	) {
 		self.contentBlocking = contentBlocking
 		self.linkExtensionItems = linkExtensionItems
@@ -247,6 +251,7 @@ internal struct ChromiumOptionalExports {
 		self.pagelessPopups = pagelessPopups
 		self.setBeforeProfilesHandler = setBeforeProfilesHandler
 		self.signInProvider = signInProvider
+		self.pageKeep = pageKeep
 	}
 }
 
@@ -317,7 +322,8 @@ extension ChromiumFramework {
 			pagelessPopups: ChromiumPagelessPopupFunctions.load(handle),
 			setBeforeProfilesHandler: dlsym(handle, ChromiumSetBeforeProfilesHandlerSymbol)
 				.map { unsafeBitCast($0, to: ChromiumSetBeforeProfilesHandlerFunction.self) },
-			signInProvider: ChromiumSignInProviderFunctions.load(handle)
+			signInProvider: ChromiumSignInProviderFunctions.load(handle),
+			pageKeep: ChromiumPageKeepFunctions.load(from: handle)
 		)
 	}
 }

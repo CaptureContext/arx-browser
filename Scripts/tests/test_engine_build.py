@@ -17,6 +17,8 @@ class EngineBuildTests(unittest.TestCase):
                "extensions_bridge", "extensions_install_bridge", "site_icons_bridge", "inspection_bridge", "pdf_bridge", "devtools_bridge", "developer_bridge", "network_capture_bridge", "focused_link_bridge", "page_zoom_bridge", "page_unload_bridge", "page_menu_bridge", "context_menu_bridge", "webstore_install_bridge", "link_navigation_bridge", "autofill_bridge", "autofill_settings", "password_bridge", "password_settings", "credential_import", "site_settings_bridge", "browsing_data_bridge", "content_blocking_bridge", "extension_menu_items", "private_download_prefs", "protected_media_bridge", "page_media_bridge", "battery_saver_bridge", "dark_pages_bridge", "device_chooser_bridge", "passkey_sheet_bridge", "sign_in_sources", "cast_bridge", "http_auth_bridge", "hovered_link_bridge", "browser_scheme_link_bridge",
                "profile_erasure/journal", "profile_erasure/bridge",
                "form_edits_bridge",
+               # DEV-1539.
+               "page_keep_bridge",
                # DEV-1264, DEV-1073.
                "page_command_key",
                # DEV-1309.
@@ -53,7 +55,7 @@ class EngineBuildTests(unittest.TestCase):
                "file_stream_context_posix",
                "popup_blocker_tab_helper", "login_handler",
                "chrome_paths", "browser_process_impl",
-               "browser_compositor_view_mac", "render_widget_host_view_mac"]
+               "browser_compositor_view_mac", "render_widget_host_view_mac", "arx_hidden_frame"]
 
     def test_checks_every_bridge_and_renderer_object(self):
         outputs = [source + ".o" for source in self.sources]

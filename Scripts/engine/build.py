@@ -182,6 +182,8 @@ def check_native(env):
                 "extensions_bridge.mm", "extensions_install_bridge.mm", "site_icons_bridge.mm", "inspection_bridge.mm", "pdf_bridge.mm", "devtools_bridge.mm", "developer_bridge.mm", "network_capture_bridge.mm", "focused_link_bridge.mm", "page_zoom_bridge.mm", "page_unload_bridge.mm", "page_menu_bridge.mm", "context_menu_bridge.mm", "webstore_install_bridge.mm", "link_navigation_bridge.mm", "autofill_bridge.mm", "autofill_settings.mm", "password_bridge.mm", "password_settings.mm", "credential_import.mm", "site_settings_bridge.mm", "browsing_data_bridge.mm", "content_blocking_bridge.mm", "extension_menu_items.mm", "private_download_prefs.mm", "protected_media_bridge.mm", "page_media_bridge.mm", "battery_saver_bridge.mm", "dark_pages_bridge.mm", "device_chooser_bridge.mm", "passkey_sheet_bridge.mm", "sign_in_sources.mm", "cast_bridge.mm", "http_auth_bridge.mm", "hovered_link_bridge.mm", "browser_scheme_link_bridge.mm",
                 "profile_erasure/journal.cc", "profile_erasure/bridge.cc",
                 "form_edits_bridge.mm",
+                # DEV-1539.
+                "page_keep_bridge.mm",
                 "page_command_key.mm",
                 # DEV-1309: a person's file choosers get Chrome's file dialog.
                 "file_chooser_bridge.mm",
@@ -292,7 +294,9 @@ def check_native(env):
     sources += ["//chrome/common/chrome_paths.cc", "//chrome/browser/browser_process_impl.cc"]
     # A page's compositor and frame stay while its window is on another OS workspace.
     sources += ["//content/browser/renderer_host/browser_compositor_view_mac.mm",
-                "//content/browser/renderer_host/render_widget_host_view_mac.mm"]
+                "//content/browser/renderer_host/render_widget_host_view_mac.mm",
+                # DEV-1539: a hidden page keeps its last frame too.
+                "//content/browser/renderer_host/arx_hidden_frame.mm"]
     # TtsAudioOutputStreamFactory is patched too, but builds only on ChromeOS.
     for source in sources:
         source_outputs = run([str(SOURCE / "buildtools/mac/gn"), "outputs", "out/Default",
