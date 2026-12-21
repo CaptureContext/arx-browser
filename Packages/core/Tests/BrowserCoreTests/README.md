@@ -31,6 +31,8 @@ retain exact-origin/profile and private-source isolation checks.
 
 `TabUnloadingTests` cover tab unloading's eligibility (each app fact that keeps a tab loaded), the delay and its ordering (longest hidden first, a tab without a clock isn't due, `never`), critical memory pressure's grace, and the saved delay's default, round trip and fallback for unknown or missing values (DEV-873).
 
+`MemoryOptimizationTests` cover the memory levels (DEV-1539): what each level keeps running and drawn, that memory pressure keeps nothing drawn, the most pages drawn at once, that only No optimization overrides the unload delay, the tabs each space shows with its split's panes, and the saved level's default, round trip and fallback.
+
 `KeptLoadedSiteTests` cover DEV-932's sites: reading a typed site or a URL, subdomains and lookalikes, per-profile matching, the sorted list, the organization change and profiles saved before the list existed.
 
 `TabGroupTests` (DEV-911): grouping gathers tabs where the first is (after the group they came from, when taken from its middle), a move plan takes its tabs out of their groups and its undo puts them back, a tab between two members joins and closed members leave, groups round-trip and older workspaces have none, pinning makes a folder, ungrouping keeps the order, and tabs outside the space's open tabs are refused.

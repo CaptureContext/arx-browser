@@ -379,6 +379,7 @@ public enum SettingsAnchor: String, CaseIterable, Hashable, Sendable {
 
 	/// Protected video's player (DEV-1519), behind `ARX_WIDEVINE`.
 	case protectedVideo
+	case memoryOptimization
 	case memoryTabUnloading
 	case memoryPressureGrace
 	case memoryPinnedTabs

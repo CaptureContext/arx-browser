@@ -793,6 +793,10 @@ internal struct ProfileHistory {
 		since: Date?
 	) -> Effect<Action> {
 		.run { [pagePreviews] _ in
+			@Dependency(\.browserPageSnapshots)
+			var snapshots
+
+			await snapshots?.forget(profile: profileID)
 			await SidebarPageDetails.shared.forget([profileID])
 			await pagePreviews.removeSince(profileID, since)
 		}

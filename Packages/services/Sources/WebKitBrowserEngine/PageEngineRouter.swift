@@ -487,6 +487,10 @@ public final class PageEngineRouter {
 		return client
 	}
 
+	/// Pictures of the pages that left their windows, for the hosts to show meanwhile (DEV-1539).
+	/// Set before the first `surface` is handed out.
+	public var pageSnapshots: BrowserPageSnapshots?
+
 	public var surface: BrowserSurfaceClient {
 		.init(
 			attach: { [self] id, host in attach(id, to: host) },
@@ -496,6 +500,9 @@ public final class PageEngineRouter {
 				chromiumSurface.stage(id.flatMap { engine($0) == .chromium ? $0 : nil }, stage)
 			},
 			hasFrame: { [self] id in engine(id) == .webKit || chromiumSurface.hasFrame(id) },
+			holdsFrame: { [self] id in engine(id) == .chromium && chromiumSurface.holdsFrame(id) },
+			isRestoring: { [self] id in engine(id) == .chromium && chromiumSurface.isRestoring(id) },
+			snapshots: pageSnapshots,
 			release: { [self] id in
 				if let view = pages.page(id)?.webView, view.superview === hosts[id]?.view {
 					view.removeFromSuperview()

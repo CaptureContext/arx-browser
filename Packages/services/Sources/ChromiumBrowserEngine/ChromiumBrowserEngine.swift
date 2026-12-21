@@ -240,6 +240,14 @@ public final class ChromiumBrowserEngine {
 	/// When a page that hasn't drawn since came into a window from outside one.
 	internal var windowEntries: [Tab.ID: ContinuousClock.Instant] = [:]
 
+	/// The hidden pages the app asked to keep, and what the engine was last told of each page
+	/// (DEV-1539, `ChromiumBrowserEngine+PageKeep`).
+	internal var keepPlan: PageKeepPlan = .init()
+	internal var keptPages: [Tab.ID: KeptPage] = [:]
+
+	/// Unloaded pages shown again, until they show their content (DEV-1539).
+	internal var restoringPages: Set<Tab.ID> = []
+
 	/// Each host's page that another page took the host from, kept over it until it has drawn.
 	internal var leavingPages: [ObjectIdentifier: LeavingPage] = [:]
 
@@ -666,6 +674,9 @@ public final class ChromiumBrowserEngine {
 		pages[id] = page
 		tabIDsByPage[page.identifier] = id
 		transparentBackgrounds[id] = nil
+		keptPages[id] = nil
+		restoringPages.remove(id)
+		applyKeep(to: id)
 		applyDarkPages(to: id)
 		setHiddenElements(on: id)
 		applyTransparentBackground(to: id)
@@ -683,6 +694,8 @@ public final class ChromiumBrowserEngine {
 		transparentBackgrounds[id] = nil
 		forgetPageTone(id)
 		pageDownloads[id] = nil
+		keptPages[id] = nil
+		restoringPages.remove(id)
 		frameBaselines[id] = nil
 		framesSeen[id] = nil
 		windowEntries[id] = nil
@@ -804,7 +817,10 @@ public final class ChromiumBrowserEngine {
 	) {
 		guard page.view.superview !== host else { return }
 		if page.view.window != nil, host.window == nil { return }
-		if holdsLeavingPages, host.window != nil, let id = tabID(of: page) { willEnterWindow(id, page) }
+		if let id = tabID(of: page) {
+			willShow(id, page)
+			if holdsLeavingPages, host.window != nil { willEnterWindow(id, page) }
+		}
 		page.view.frame = host.bounds
 		page.view.autoresizingMask = [.width, .height]
 
@@ -908,6 +924,7 @@ public final class ChromiumBrowserEngine {
 
 		staged[key] = (id, WeakHost(stage))
 		guard page.view.superview !== stage else { return }
+		willShow(id, page)
 		if holdsLeavingPages { willEnterWindow(id, page) }
 		page.view.frame = stage.bounds
 		page.view.autoresizingMask = [.width, .height]

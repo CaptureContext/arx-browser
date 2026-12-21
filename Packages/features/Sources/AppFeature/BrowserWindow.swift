@@ -426,6 +426,11 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		let pageRouter = PageEngineRouter(chromium: engine.client, chromiumSurface: engine.surface, pages: webKitPages)
 		self.pageRouter = pageRouter
 
+		// Pictures of hidden pages, shown until the pages draw again (DEV-1539). Before anything
+		// takes the router's surface; what they show is set once the store exists.
+		let pageSnapshots = BrowserPageSnapshots()
+		pageRouter.pageSnapshots = pageSnapshots
+
 		// The engine switch moves a tab alone and holds it there (ARX_ENGINE_HOT_SWAP).
 		pageRouter.swapsTabEngines = FeatureFlag.engineHotSwap.isOn()
 
@@ -730,6 +735,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			$0.browserMedia = capabilities.media
 			$0.browserExtensions = capabilities.extensions
 			$0.browserSurface = pageRouter.surface
+			$0.browserPageSnapshots = pageSnapshots
 			$0.quitAuthorization = .init(check: { quitAuthorization.check($0) })
 			$0.tabMoveAuthorization = .init(check: { tabMoveAuthorization.check($0, $1) })
 			$0.automationControl = .init(
@@ -752,6 +758,23 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 
 		super.init()
 		self.capabilities.store = self.store
+
+		// The memory level says whether hidden pages are pictured, and private pages never are.
+		// Hosts ask as SwiftUI updates them, so neither read is observed.
+		pageSnapshots.isEnabled = { [weak self] in
+			self?.store.withState { $0.settings.general.memoryOptimization.showsPagePictures } == true
+		}
+		pageSnapshots.page = { [weak self] id in
+			guard let self, let tab = store.withState({ $0.picturedTab(id) }) else { return nil }
+			return .init(
+				profileID: tab.profileID,
+				url: pageRouter.client.snapshot(id)?.navigation.url ?? tab.restoration.url
+			)
+		}
+		pageSnapshots.capture = { [weak self] id, width in
+			guard let clients = self?.previewClients else { return nil }
+			return await SidebarThumbnails.shared.picture(for: id, clients: clients, maximumWidth: width)
+		}
 
 		// Settings › General: fetch icons for tabs that haven't loaded (DEV-796). Later changes
 		// reach the engine through AppFeature.

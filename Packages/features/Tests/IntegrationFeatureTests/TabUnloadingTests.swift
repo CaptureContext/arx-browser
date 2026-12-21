@@ -394,6 +394,92 @@ internal struct TabUnloadingTests {
 		#expect(store.state.settings.general.tabUnloadDelay == .twoHours)
 	}
 
+	// MARK: - Memory level (DEV-1539)
+
+	@Test
+	internal func thePickerSavesTheMemoryLevel() async {
+		let store = store(state(), engine: FakeEngine(loaded: [], unloaded: []))
+
+		await store.send(.settings(.advanced(.ui(.memoryOptimization(.soft)))))
+
+		#expect(store.state.settings.general.memoryOptimization == .soft)
+	}
+
+	@Test
+	internal func withoutOptimizationOnlyCriticalMemoryUnloads() async {
+		let engine = FakeEngine(loaded: [1, 2], unloaded: [])
+		var state = state(delay: .oneHour)
+		state.settings.$general.withLock { $0.memoryOptimization = .none }
+		state.tabUnloading.hiddenSince = [Self.tab(2): Self.now.addingTimeInterval(-24 * 60 * 60)]
+		let store = store(state, engine: engine)
+
+		await store.send(.tabLifecycle(.unloadIdleTabs))
+		await store.receive(\.tabLifecycle.event.tabUnloadSweepFinished)
+		#expect(engine.calls.value.isEmpty)
+
+		await store.send(.tabLifecycle(.event(.memoryPressureChanged(.critical))))
+		await store.receive(\.tabLifecycle.event.tabUnloadSweepFinished)
+		expectNoDifference(engine.calls.value, [.init(id: Self.tab(2), reason: .memoryPressure)])
+	}
+
+	/// The pane beside a space's selected tab was unloaded behind it, and the split came back
+	/// with one pane blank. Chromium's level leaves that as it was.
+	@Test(arguments: MemoryOptimization.allCases)
+	internal func theOtherPaneOfASpacesSplitStaysLoaded(level: MemoryOptimization) async {
+		let engine = FakeEngine(loaded: [1, 2, 3], unloaded: [])
+		var state = state()
+		state.settings.$general.withLock { $0.memoryOptimization = level }
+		state.workspace.splits = [.init(id: .init(rawValue: UUID()), spaceID: Self.space, tabIDs: [Self.tab(1), Self.tab(2)])]
+		state.tabUnloading.hiddenSince = [
+			Self.tab(2): Self.now.addingTimeInterval(-24 * 60 * 60),
+			Self.tab(3): Self.now.addingTimeInterval(-24 * 60 * 60),
+		]
+		let store = store(state, engine: engine)
+
+		await store.send(.tabLifecycle(.unloadIdleTabs))
+		await store.receive(\.tabLifecycle.event.tabUnloadSweepFinished)
+
+		let unloaded: Set<BrowserCore.Tab.ID> = switch level {
+		case .none: []
+		case .soft, .regular: [Self.tab(3)]
+		case .chromium: [Self.tab(2), Self.tab(3)]
+		}
+		expectNoDifference(Set(engine.calls.value.map(\.id)), unloaded)
+	}
+
+	@Test
+	internal func theEngineHearsWhichPagesToKeepAsTheLevelTabsAndMemoryChange() async {
+		let plans = LockIsolated<[PageKeepPlan]>([])
+		var state = state()
+		state.tabUnloading.isRunning = true
+		state.tabUnloading.hiddenSince = [
+			Self.tab(2): Self.now.addingTimeInterval(-60),
+			Self.tab(3): Self.now.addingTimeInterval(-24 * 60 * 60),
+		]
+		let store = store(state, engine: FakeEngine(loaded: [1, 2, 3], unloaded: [])) {
+			$0.browserEngine.keepPages = { plan in plans.withValue { $0.append(plan) } }
+		}
+
+		await store.send(.settings(.advanced(.ui(.memoryOptimization(.soft))))).finish()
+		expectNoDifference(plans.value.last, .init(
+			running: [Self.tab(1), Self.tab(2)],
+			drawn: [Self.tab(1), Self.tab(2)]
+		))
+
+		await store.send(.tabLifecycle(.event(.memoryPressureChanged(.warning)))).finish()
+		expectNoDifference(plans.value.last, .init(running: [Self.tab(1)]))
+
+		await store.send(.settings(.advanced(.ui(.memoryOptimization(.chromium))))).finish()
+		expectNoDifference(plans.value.last, .init())
+	}
+
+	@Test
+	internal func onlyATabArxKnowsIsPictured() {
+		let state = state()
+		#expect(state.picturedTab(Self.tab(1))?.id == Self.tab(1))
+		#expect(state.picturedTab(Self.tab(99)) == nil)
+	}
+
 	// MARK: - Fixture
 
 	private func state(delay: TabUnloadDelay = .provisionalDefault) -> AppFeature.State {

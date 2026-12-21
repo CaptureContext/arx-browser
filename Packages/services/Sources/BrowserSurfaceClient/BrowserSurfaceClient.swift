@@ -17,6 +17,17 @@ public struct BrowserSurfaceClient: Sendable {
 	/// Whether the page has drawn since it last came into a window, so showing it shows its
 	/// content rather than an empty page. A page that stayed in one has.
 	public var hasFrame: @MainActor @Sendable (BrowserCore.Tab.ID) -> Bool
+
+	/// Whether a page out of every window still holds its last frame, and shows it the moment it's
+	/// in one (DEV-1539).
+	public var holdsFrame: @MainActor @Sendable (BrowserCore.Tab.ID) -> Bool
+
+	/// Whether the page was unloaded and hasn't shown its content again yet, so its picture is
+	/// still the better thing to show (DEV-1539).
+	public var isRestoring: @MainActor @Sendable (BrowserCore.Tab.ID) -> Bool
+
+	/// Pictures of the pages that left their windows, shown until they draw again (DEV-1539).
+	public var snapshots: BrowserPageSnapshots?
 	public var bindUnhandledEscape: @MainActor @Sendable (
 		BrowserCore.Tab.ID,
 		NSView,
@@ -28,6 +39,9 @@ public struct BrowserSurfaceClient: Sendable {
 		detach: @escaping @MainActor @Sendable (NSView) -> Void,
 		stage: @escaping @MainActor @Sendable (BrowserCore.Tab.ID?, NSView) -> Void = { _, _ in },
 		hasFrame: @escaping @MainActor @Sendable (BrowserCore.Tab.ID) -> Bool = { _ in true },
+		holdsFrame: @escaping @MainActor @Sendable (BrowserCore.Tab.ID) -> Bool = { _ in false },
+		isRestoring: @escaping @MainActor @Sendable (BrowserCore.Tab.ID) -> Bool = { _ in false },
+		snapshots: BrowserPageSnapshots? = nil,
 		release: @escaping @MainActor @Sendable (BrowserCore.Tab.ID) -> Void = { _ in },
 		focus: @escaping @MainActor @Sendable (BrowserCore.Tab.ID) -> Void = { _ in },
 		bindUnhandledEscape: @escaping @MainActor @Sendable (
@@ -40,6 +54,9 @@ public struct BrowserSurfaceClient: Sendable {
 		self.detach = detach
 		self.stage = stage
 		self.hasFrame = hasFrame
+		self.holdsFrame = holdsFrame
+		self.isRestoring = isRestoring
+		self.snapshots = snapshots
 		self.focus = focus
 		self.release = release
 		self.bindUnhandledEscape = bindUnhandledEscape
@@ -230,6 +247,11 @@ public struct BrowserSurface: NSViewRepresentable {
 			}
 		}
 
+		/// Whether a host in a window holds the tab's page, drawn (DEV-1539).
+		fileprivate static func isShown(_ tabID: BrowserCore.Tab.ID) -> Bool {
+			live.values.contains { ($0.coordinator?.host as? SurfaceHost)?.shows(tabID) == true }
+		}
+
 		internal func makeHost() -> NSView {
 			let view = SurfaceHost()
 			self.host = view
@@ -237,6 +259,27 @@ public struct BrowserSurface: NSViewRepresentable {
 			view.hasFrame = { [weak self] in
 				guard let self, let tabID = self.tabID else { return true }
 				return self.client.hasFrame(tabID)
+			}
+			view.holdsFrame = { [weak self] in
+				guard let self, let tabID = self.tabID else { return false }
+				return self.client.holdsFrame(tabID)
+			}
+			view.isRestoring = { [weak self] in
+				guard let self, let tabID = self.tabID else { return false }
+				return self.client.isRestoring(tabID)
+			}
+			view.snapshot = { [weak self] in
+				guard
+					let self,
+					let tabID = self.tabID,
+					!self.isSuppressed,
+					!self.isYielding,
+					!Self.isShown(tabID)
+				else { return nil }
+				return self.client.snapshots?.snapshot(of: tabID)
+			}
+			view.onPageLeft = { [weak snapshots = client.snapshots] tabID, width, scale in
+				snapshots?.pageLeft(tabID, width: width, scale: scale) { Self.isShown(tabID) }
 			}
 			observe(view)
 			view.onWindowChanged = { [weak self, weak view] in
@@ -265,6 +308,7 @@ public struct BrowserSurface: NSViewRepresentable {
 			pendingFocus = false
 			if !isYielding { yieldHandler = handler }
 			isYielding = true
+			(view as? SurfaceHost)?.removeSnapshot()
 			reportYieldIfDone(in: view)
 		}
 
@@ -297,6 +341,7 @@ public struct BrowserSurface: NSViewRepresentable {
 			self.isFocused = shouldFocus
 			self.isSuppressed = isSuppressed
 			(view as? SurfaceHost)?.shownTabID = isSuppressed ? nil : tabID
+			defer { (view as? SurfaceHost)?.showSnapshotIfEmpty() }
 
 			if isSuppressed {
 				client.detach(view)
@@ -749,7 +794,12 @@ private final class SurfaceHost: NSView {
 	fileprivate var onWindowChanged: (() -> Void)?
 
 	/// The tab whose page this host shows, nil while it's suppressed (`BrowserSurfacePages`).
-	fileprivate var shownTabID: BrowserCore.Tab.ID?
+	fileprivate var shownTabID: BrowserCore.Tab.ID? {
+		didSet {
+			// The picture is the last tab's; a page still held takes its own with it as it goes.
+			if shownTabID != oldValue, heldPage == nil { removeSnapshot() }
+		}
+	}
 	fileprivate var onAttachmentChanged: (() -> Void)?
 
 	/// The host was seen under a scale, so its page may have taken a scaled size.
@@ -773,20 +823,27 @@ private final class SurfaceHost: NSView {
 		if let newWindow, newWindow !== window, let page = subviews.first(where: Self.isPage) {
 			holdUntilDrawn(page)
 		}
+		if newWindow == nil { pageLeaves() }
 	}
 
 	internal override func viewDidMoveToWindow() {
 		super.viewDidMoveToWindow()
 		observeWindow()
 		self.onWindowChanged?()
+		self.showSnapshotIfEmpty()
 		self.checkScale()
 	}
 
 	internal override func didAddSubview(_ subview: NSView) {
 		super.didAddSubview(subview)
+		if Self.isPage(subview) { hostedTabID = shownTabID }
 
 		// Here the page still has the window it came from: none means it was out of every window.
-		if window != nil, subview.window == nil { holdUntilDrawn(subview) }
+		if window != nil, subview.window == nil {
+			holdUntilDrawn(subview)
+		} else if window != nil, Self.isPage(subview) {
+			removeSnapshot()
+		}
 
 		// The child acquires its window after this callback unwinds.
 		Task { @MainActor [weak self] in
@@ -797,6 +854,7 @@ private final class SurfaceHost: NSView {
 
 	internal override func willRemoveSubview(_ subview: NSView) {
 		super.willRemoveSubview(subview)
+		if window != nil, Self.isPage(subview) { pageLeaves() }
 		if subview === heldPage { reveal() }
 
 		// This hook also runs during deallocation; reuse the existing weak callback.
@@ -806,6 +864,7 @@ private final class SurfaceHost: NSView {
 
 	internal override func layout() {
 		super.layout()
+		if let snapshotLayer { Self.withoutAnimation { snapshotLayer.frame = bounds } }
 		self.onAttachmentChanged?()
 		self.checkScale()
 	}
@@ -823,12 +882,36 @@ private final class SurfaceHost: NSView {
 	/// Whether the page has drawn since it came into its window, from the engine.
 	fileprivate var hasFrame: (() -> Bool)?
 
+	/// Whether the page coming in still holds the frame it was hidden with (DEV-1539).
+	fileprivate var holdsFrame: (() -> Bool)?
+
+	/// Whether the page is loading again after it was unloaded (DEV-1539).
+	fileprivate var isRestoring: (() -> Bool)?
+
+	/// The picture of the tab's page from when it was last shown, unless another host shows it.
+	fileprivate var snapshot: (() -> BrowserPageSnapshot?)?
+
+	/// A page is about to leave the window: its tab, and the width and scale it had.
+	fileprivate var onPageLeft: ((BrowserCore.Tab.ID, CGFloat, CGFloat) -> Void)?
+
+	/// The tab of the page the host holds. `shownTabID` is already the next one as pages change.
+	private var hostedTabID: BrowserCore.Tab.ID?
+
 	/// The page kept out of sight until it has drawn, and what watches for that.
 	private weak var heldPage: NSView?
 	private var drawWatch: Task<Void, Never>?
 
+	/// The page's picture, under everything in the host, and what takes it away in time.
+	private var snapshotLayer: CALayer?
+	private var snapshotWatch: Task<Void, Never>?
+
 	/// How long a page is kept out of sight at most, in case its frame never tells.
 	private static let longestHold: Duration = .seconds(2)
+
+	/// PROVISIONAL (DEV-1539): how long at most with its picture in its place, and while it loads
+	/// again after it was unloaded. The person can't tell a picture from a page that hangs.
+	private static let longestPicturedHold: Duration = .seconds(5)
+	private static let longestRestore: Duration = .seconds(15)
 
 	/// Whether a subview is the page itself: not docked DevTools beside it, nor a page kept over
 	/// it until it has drawn.
@@ -836,28 +919,51 @@ private final class SurfaceHost: NSView {
 		view.identifier?.rawValue != "ArxDockedDeveloperTools" && !(view is BrowserLeavingPage)
 	}
 
-	/// Keeps a page coming in from outside every window transparent until it has drawn, so the
-	/// card's glass ground shows instead of the page's own solid background (DEV-1536). Chromium
-	/// gives a page that left its window a new compositor, which shows only that background until
-	/// its first frame: a Peek's card coming back with its tab was an opaque gray rectangle. A
-	/// transparent page still draws, as on a stage; a hidden one wouldn't. A page kept leaving
-	/// over it already covers it, and a page moved from another host in its window has drawn.
-	private func holdUntilDrawn(_ page: NSView) {
-		guard
-			Self.isPage(page),
-			heldPage == nil,
-			!subviews.contains(where: { $0 is BrowserLeavingPage })
-		else { return }
+	/// Whether the host has the tab's page in a window, in sight.
+	fileprivate func shows(_ tabID: BrowserCore.Tab.ID) -> Bool {
+		window != nil && hostedTabID == tabID && heldPage == nil && subviews.contains(where: Self.isPage)
+	}
 
+	private func pageLeaves() {
+		// A page still waiting to draw has nothing worth a picture; the last one stays.
+		guard
+			let window,
+			let hostedTabID,
+			heldPage == nil,
+			subviews.contains(where: Self.isPage)
+		else { return }
+		onPageLeft?(hostedTabID, bounds.width, window.backingScaleFactor)
+	}
+
+	/// Keeps a page coming in from outside every window transparent until it has drawn, so the
+	/// card's glass ground shows instead of the page's own solid background (DEV-1536), or the
+	/// page's picture when there is one (DEV-1539). Chromium gives a page that left its window a
+	/// new compositor, which shows only that background until its first frame: a Peek's card
+	/// coming back with its tab was an opaque gray rectangle. A transparent page still draws, as
+	/// on a stage; a hidden one wouldn't. A page kept leaving over it already covers it, so
+	/// without a picture it isn't held, and a page moved from another host in its window has drawn.
+	private func holdUntilDrawn(_ page: NSView) {
+		guard Self.isPage(page), heldPage == nil else { return }
+
+		// A page still drawn from when it was hidden shows at once (DEV-1539).
+		guard holdsFrame?() != true else { return removeSnapshot() }
+
+		let snapshot = snapshot?()
+		guard snapshot != nil || !subviews.contains(where: { $0 is BrowserLeavingPage }) else { return }
+
+		if let snapshot { show(snapshot) }
 		heldPage = page
 		page.alphaValue = 0
 		drawWatch = Task { @MainActor [weak self] in
 			let start: ContinuousClock.Instant = .now
-			while !Task.isCancelled, ContinuousClock.now - start < Self.longestHold {
+			while !Task.isCancelled {
 				try? await Task.sleep(for: BrowserPageFrames.pollInterval)
 				guard !Task.isCancelled, let self else { return }
 				guard self.heldPage?.superview === self else { break }
-				if self.hasFrame?() ?? true { break }
+				let restores = snapshot != nil && self.isRestoring?() == true
+				let limit = snapshot == nil ? Self.longestHold : restores ? Self.longestRestore : Self.longestPicturedHold
+				if ContinuousClock.now - start >= limit { break }
+				if !restores, self.hasFrame?() ?? true { break }
 			}
 			guard !Task.isCancelled else { return }
 			self?.reveal()
@@ -869,6 +975,65 @@ private final class SurfaceHost: NSView {
 		drawWatch = nil
 		heldPage?.alphaValue = 1
 		heldPage = nil
+		removeSnapshot()
+	}
+
+	/// Shows the page's picture while the host has no page yet, as when the engine hasn't opened
+	/// it again; a page coming in keeps it until it has drawn.
+	fileprivate func showSnapshotIfEmpty() {
+		guard window != nil, shownTabID != nil, !subviews.contains(where: Self.isPage) else {
+			if heldPage == nil { removeSnapshot() }
+			return
+		}
+		guard snapshotLayer == nil, let snapshot = snapshot?() else { return }
+		show(snapshot)
+	}
+
+	private func show(_ snapshot: BrowserPageSnapshot) {
+		removeSnapshot()
+		wantsLayer = true
+		guard let layer else { return }
+
+		let picture = CALayer()
+		picture.name = Self.snapshotName
+		picture.contentsGravity = .topLeft
+		picture.contentsScale = snapshot.scale
+		picture.masksToBounds = true
+		picture.zPosition = -1
+		Self.withoutAnimation {
+			picture.frame = bounds
+			layer.insertSublayer(picture, at: 0)
+		}
+		snapshotLayer = picture
+
+		// Decoding takes a frame or two, away from the main actor; the page may be there first.
+		snapshotWatch = Task { @MainActor [weak self, weak picture] in
+			let image = await Task.detached(priority: .userInitiated) { snapshot.image() }.value
+			guard !Task.isCancelled, let self, let picture, self.snapshotLayer === picture else { return }
+			Self.withoutAnimation { picture.contents = image }
+
+			// The page never came: its picture would pass for one that doesn't answer.
+			try? await Task.sleep(for: Self.longestRestore)
+			guard !Task.isCancelled, self.snapshotLayer === picture, self.heldPage == nil else { return }
+			self.removeSnapshot()
+		}
+	}
+
+	/// The picture's layer, for tests.
+	fileprivate static let snapshotName: String = "ArxPageSnapshot"
+
+	fileprivate func removeSnapshot() {
+		snapshotWatch?.cancel()
+		snapshotWatch = nil
+		snapshotLayer?.removeFromSuperlayer()
+		snapshotLayer = nil
+	}
+
+	private static func withoutAnimation(_ change: () -> Void) {
+		CATransaction.begin()
+		CATransaction.setDisableActions(true)
+		change()
+		CATransaction.commit()
 	}
 
 	/// Whether something above the host scales it in its window.
@@ -971,6 +1136,8 @@ private final class SurfaceHost: NSView {
 
 	/// Called as the host is dismantled.
 	fileprivate func stopObserving() {
+		// A page that never drew here has nothing to picture as it goes.
+		if heldPage != nil { hostedTabID = nil }
 		reveal()
 		stopWatchingScale()
 		windowObservers.forEach { NotificationCenter.default.removeObserver($0) }

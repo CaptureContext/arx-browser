@@ -78,6 +78,9 @@ public struct GeneralPreferences: Equatable, Sendable {
 	/// DEV-873.
 	public var tabUnloadPressureGrace: TabUnloadPressureGrace
 
+	/// DEV-1539.
+	public var memoryOptimization: MemoryOptimization
+
 	/// DEV-932.
 	public var keepsPinnedTabsLoaded: Bool
 	public var asksBeforeFillingPasswords: Bool
@@ -140,6 +143,7 @@ public struct GeneralPreferences: Equatable, Sendable {
 		fetchesUnloadedSiteIcons: Bool = true,
 		tabUnloadDelay: TabUnloadDelay = .provisionalDefault,
 		tabUnloadPressureGrace: TabUnloadPressureGrace = .provisionalDefault,
+		memoryOptimization: MemoryOptimization = .default,
 		keepsPinnedTabsLoaded: Bool = false,
 		asksBeforeFillingPasswords: Bool = true,
 		fillsAddresses: Bool = true,
@@ -176,6 +180,7 @@ public struct GeneralPreferences: Equatable, Sendable {
 		self.fetchesUnloadedSiteIcons = fetchesUnloadedSiteIcons
 		self.tabUnloadDelay = tabUnloadDelay
 		self.tabUnloadPressureGrace = tabUnloadPressureGrace
+		self.memoryOptimization = memoryOptimization
 		self.keepsPinnedTabsLoaded = keepsPinnedTabsLoaded
 		self.asksBeforeFillingPasswords = asksBeforeFillingPasswords
 		self.fillsAddresses = fillsAddresses
@@ -247,6 +252,7 @@ extension BrowserPreferences {
 				fetchesUnloadedSiteIcons: fetchesUnloadedSiteIcons,
 				tabUnloadDelay: tabUnloadDelay,
 				tabUnloadPressureGrace: tabUnloadPressureGrace,
+				memoryOptimization: memoryOptimization,
 				keepsPinnedTabsLoaded: keepsPinnedTabsLoaded,
 				asksBeforeFillingPasswords: asksBeforeFillingPasswords,
 				fillsAddresses: fillsAddresses,
@@ -285,6 +291,7 @@ extension BrowserPreferences {
 			fetchesUnloadedSiteIcons = newValue.fetchesUnloadedSiteIcons
 			tabUnloadDelay = newValue.tabUnloadDelay
 			tabUnloadPressureGrace = newValue.tabUnloadPressureGrace
+			memoryOptimization = newValue.memoryOptimization
 			keepsPinnedTabsLoaded = newValue.keepsPinnedTabsLoaded
 			asksBeforeFillingPasswords = newValue.asksBeforeFillingPasswords
 			fillsAddresses = newValue.fillsAddresses

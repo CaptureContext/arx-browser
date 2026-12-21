@@ -1076,6 +1076,10 @@ public struct AppFeature {
 			// back/forward history (DEV-878).
 			guard !removed.isEmpty else { return .none }
 			return .run { [pagePreviews, engine] _ in
+				@Dependency(\.browserPageSnapshots)
+				var snapshots
+
+				for profile in removed { await snapshots?.forget(profile: profile) }
 				await SidebarPageDetails.shared.forget(removed)
 				await pagePreviews.removeProfiles(removed)
 				for profile in removed { await engine.forgetNavigation(profile) }

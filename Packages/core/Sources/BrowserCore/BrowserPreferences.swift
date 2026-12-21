@@ -134,6 +134,9 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 	/// How long a tab stays hidden before critical memory pressure may unload it (DEV-873).
 	public var tabUnloadPressureGrace: TabUnloadPressureGrace
 
+	/// How hard Arx saves memory for hidden tabs (DEV-1539).
+	public var memoryOptimization: MemoryOptimization
+
 	/// Pinned tabs and Favorites never unload, like sites a profile keeps loaded (DEV-932).
 	/// Off by default.
 	public var keepsPinnedTabsLoaded: Bool
@@ -311,6 +314,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		fetchesUnloadedSiteIcons: Bool = true,
 		tabUnloadDelay: TabUnloadDelay = .provisionalDefault,
 		tabUnloadPressureGrace: TabUnloadPressureGrace = .provisionalDefault,
+		memoryOptimization: MemoryOptimization = .default,
 		keepsPinnedTabsLoaded: Bool = false,
 		asksBeforeFillingPasswords: Bool = true,
 		fillsAddresses: Bool = true,
@@ -392,6 +396,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		self.fetchesUnloadedSiteIcons = fetchesUnloadedSiteIcons
 		self.tabUnloadDelay = tabUnloadDelay
 		self.tabUnloadPressureGrace = tabUnloadPressureGrace
+		self.memoryOptimization = memoryOptimization
 		self.keepsPinnedTabsLoaded = keepsPinnedTabsLoaded
 		self.asksBeforeFillingPasswords = asksBeforeFillingPasswords
 		self.fillsAddresses = fillsAddresses
@@ -575,6 +580,8 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		)) ?? nil
 		self.tabUnloadPressureGrace = tabUnloadPressureGrace.flatMap(TabUnloadPressureGrace.init(rawValue:))
 		?? .provisionalDefault
+		let memoryOptimization: String? = (try? values.decodeIfPresent(String.self, forKey: .memoryOptimization)) ?? nil
+		self.memoryOptimization = memoryOptimization.flatMap(MemoryOptimization.init(rawValue:)) ?? .default
 		self.keepsPinnedTabsLoaded = (try? values.decodeIfPresent(Bool.self, forKey: .keepsPinnedTabsLoaded)) ?? false
 		self.asksBeforeFillingPasswords = try values.decodeIfPresent(
 			Bool.self,

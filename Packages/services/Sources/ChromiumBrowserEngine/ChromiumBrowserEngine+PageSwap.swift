@@ -77,7 +77,7 @@ extension ChromiumBrowserEngine {
 		return false
 	}
 
-	private func drew(_ id: Tab.ID) {
+	internal func drew(_ id: Tab.ID) {
 		frameBaselines[id] = nil
 		framesSeen[id] = nil
 		windowEntries[id] = nil
@@ -88,7 +88,7 @@ extension ChromiumBrowserEngine {
 		_ id: Tab.ID,
 		_ page: ChromiumPage
 	) {
-		guard page.view.window == nil else { return }
+		guard page.view.window == nil, !runtime.holdsFrame(page) else { return }
 		if frameBaselines[id] == nil { frameBaselines[id] = frameSignature(page.view) }
 		framesSeen[id] = nil
 		windowEntries[id] = .now

@@ -347,6 +347,82 @@ internal struct BrowserPageFramesTests {
 		old.removeFromSuperlayer()
 		#expect(BrowserPageFrames.hasDrawn(page, since: left))
 	}
+
+	// MARK: - Kept pages (DEV-1539)
+
+	/// Each page hears of its own part of the plan once, a page opened later included.
+	@Test
+	internal func theKeepPlanReachesPagesOpenNowAndLater() async throws {
+		let fixture = try SwapFixture(pages: 3)
+		defer { fixture.close() }
+		KeptPages.install(on: fixture.runtime)
+		let tabs = fixture.tabs
+		try await fixture.engine.client.open(tabs[0])
+		try await fixture.engine.client.open(tabs[1])
+		#expect(KeptPages.calls.isEmpty, "nothing is asked for a page the plan doesn't name")
+
+		let plan = PageKeepPlan(running: [tabs[0].id, tabs[2].id], drawn: [tabs[0].id])
+		fixture.engine.client.keepPages(plan)
+		#expect(KeptPages.calls == [.init(running: true, drawn: true)])
+
+		fixture.engine.client.keepPages(plan)
+		#expect(KeptPages.calls.count == 1)
+
+		try await fixture.engine.client.open(tabs[2])
+		#expect(KeptPages.calls.last == .init(running: true, drawn: false))
+
+		fixture.engine.client.keepPages(.init())
+		#expect(KeptPages.calls.count == 4)
+		#expect(KeptPages.calls.suffix(2) == [.init(running: false, drawn: false), .init(running: false, drawn: false)])
+	}
+
+	/// A page that kept its frame comes back with the same layers, which would otherwise read as
+	/// one that hasn't drawn yet.
+	@Test
+	internal func aPageThatHeldItsFrameHasDrawnTheMomentItIsBack() async throws {
+		let fixture = try SwapFixture()
+		defer { fixture.close() }
+		KeptPages.install(on: fixture.runtime)
+		let (first, _) = try await fixture.openTwo()
+		let host = fixture.host(showing: first)
+		try await fixture.drawn(first, context: 1)
+
+		host.dismantle()
+		#expect(!fixture.engine.isAttached(first))
+
+		KeptPages.holdsFrame = true
+		let back = fixture.host(showing: first)
+		#expect(fixture.engine.hasFrame(first))
+		#expect(fixture.view(first).alphaValue == 1, "never out of sight")
+		back.dismantle()
+	}
+}
+
+/// The engine's keep exports, stood in for.
+@MainActor
+private enum KeptPages {
+	fileprivate struct Call: Equatable {
+		var running: Bool
+		var drawn: Bool
+	}
+
+	fileprivate static var calls: [Call] = []
+	fileprivate static var holdsFrame: Bool = false
+
+	fileprivate static func install(on runtime: ChromiumRuntime) {
+		calls = []
+		holdsFrame = false
+		runtime.optionalExports.pageKeep = .init(
+			setKept: { _, running, drawn in
+				MainActor.assumeIsolated {
+					KeptPages.calls.append(.init(running: running, drawn: drawn))
+					return true
+				}
+			},
+			holdsFrame: { _ in MainActor.assumeIsolated { KeptPages.holdsFrame } },
+			hasPainted: { _ in true }
+		)
+	}
 }
 
 @MainActor
