@@ -71,6 +71,17 @@ public enum SpaceIconCatalog {
 		filtered(symbols, query: query) { title(ofSymbol: $0) + " " + (synonyms[$0] ?? "") }
 	}
 
+	/// The symbols matching `query`, with `chosen` first when the catalog doesn't list it, so a
+	/// symbol picked before the catalog changed still shows, selected, and search still finds it.
+	public static func symbols(
+		matching query: String,
+		keeping chosen: String?
+	) -> [String] {
+		let matches = symbols(matching: query)
+		guard let chosen, !symbols.contains(chosen) else { return matches }
+		return filtered([chosen], query: query, name: title(ofSymbol:)) + matches
+	}
+
 	public static func emoji(matching query: String) -> [Character] {
 		filtered(emoji, query: query, name: title(ofEmoji:))
 	}

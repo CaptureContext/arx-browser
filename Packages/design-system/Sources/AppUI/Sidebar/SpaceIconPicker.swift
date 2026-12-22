@@ -27,7 +27,12 @@ public struct SpaceIconImage: View {
 }
 
 /// Emoji and symbols in a searchable grid. With `onReset`, a trash button beside the search field
-/// puts back the default icon: a tab's site icon, or a space's dot (DEV-1251).
+/// puts back the default icon: a tab's site icon, or a space's dot (DEV-1251). With
+/// `allowsEmoji` false it offers symbols only, for places that draw nothing else, such as an
+/// AI command's icon in menus and rows.
+///
+/// A chosen symbol the catalog doesn't list, such as one picked before it changed, comes first
+/// in the grid, so it still shows as selected.
 public struct SpaceIconPicker: View {
 	private enum Kind: Hashable {
 		case emoji
@@ -36,6 +41,7 @@ public struct SpaceIconPicker: View {
 
 	/// Nil while the default icon shows.
 	private let selection: SpaceIcon?
+	private let allowsEmoji: Bool
 	private let onReset: (() -> Void)?
 	private let onSelect: (SpaceIcon) -> Void
 
@@ -47,19 +53,23 @@ public struct SpaceIconPicker: View {
 
 	public init(
 		selection: SpaceIcon?,
+		allowsEmoji: Bool = true,
 		onReset: (() -> Void)? = nil,
 		onSelect: @escaping (SpaceIcon) -> Void
 	) {
 		self.selection = selection
+		self.allowsEmoji = allowsEmoji
 		self.onReset = onReset
 		self.onSelect = onSelect
-		self._kind = .init(initialValue: selection?.isEmoji == true ? .emoji : .symbol)
+		self._kind = .init(initialValue: allowsEmoji && selection?.isEmoji == true ? .emoji : .symbol)
 		self._query = .init(initialValue: "")
 	}
 
 	public var body: some View {
 		VStack(spacing: BrowserMetrics.IconPicker.spacing) {
-			kindControl
+			if allowsEmoji {
+				kindControl
+			}
 			grid
 			HStack(spacing: BrowserMetrics.IconPicker.spacing) {
 				BrowserSearchField(placeholder: String.localized(.appUI.spaceIcon.search), query: $query)
@@ -135,8 +145,11 @@ public struct SpaceIconPicker: View {
 
 	private var results: [SpaceIcon] {
 		switch kind {
-		case .emoji: SpaceIconCatalog.emoji(matching: query).map(SpaceIcon.init(emoji:))
-		case .symbol: SpaceIconCatalog.symbols(matching: query).map(SpaceIcon.init(symbol:))
+		case .emoji:
+			SpaceIconCatalog.emoji(matching: query).map(SpaceIcon.init(emoji:))
+		case .symbol:
+			SpaceIconCatalog.symbols(matching: query, keeping: selection?.isEmoji == false ? selection?.rawValue : nil)
+				.map(SpaceIcon.init(symbol:))
 		}
 	}
 
