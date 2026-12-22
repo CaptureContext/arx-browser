@@ -77,8 +77,40 @@ public enum SpaceIconCatalog {
 		matching query: String,
 		keeping chosen: String?
 	) -> [String] {
-		let matches = symbols(matching: query)
-		guard let chosen, !symbols.contains(chosen) else { return matches }
+		symbols(matching: query, in: entries(library: nil), keeping: chosen)
+	}
+
+	/// The Icon tab's symbols: the catalog's own first, with their synonyms, then every other
+	/// symbol `library` has, in Apple's order, leaving out the new names of the catalog's old ones
+	/// (`doc.fill` is `document.fill` now), which draw the same. Without a library, the catalog's
+	/// alone.
+	public static func entries(library: SymbolLibrary?) -> [SymbolLibrary.Entry] {
+		let keywords = Dictionary(
+			(library?.entries ?? []).map { ($0.name, $0.searchText) },
+			uniquingKeysWith: { first, _ in first }
+		)
+		let curated = symbols.map { name in
+			SymbolLibrary.Entry(name: name, keywords: [synonyms[name], keywords[name]].compactMap { $0 })
+		}
+		let listed = Set(symbols).union(symbols.compactMap { library?.aliases[$0] })
+		return curated + (library?.entries ?? []).filter { !listed.contains($0.name) }
+	}
+
+	/// The entries matching `query`, every word of it, with `chosen` first when they don't
+	/// list it, so a symbol picked before the list changed, or on a Mac with other symbols,
+	/// still shows selected.
+	public static func symbols(
+		matching query: String,
+		in entries: [SymbolLibrary.Entry],
+		keeping chosen: String?
+	) -> [String] {
+		let terms = query.lowercased().split(whereSeparator: \.isWhitespace)
+		let matches: [String] = terms.isEmpty
+			? entries.map(\.name)
+			: entries.compactMap { entry in
+				terms.allSatisfy { entry.searchText.contains($0) } ? entry.name : nil
+			}
+		guard let chosen, !entries.contains(where: { $0.name == chosen }) else { return matches }
 		return filtered([chosen], query: query, name: title(ofSymbol:)) + matches
 	}
 

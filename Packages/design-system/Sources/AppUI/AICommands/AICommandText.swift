@@ -30,9 +30,9 @@ extension BuiltInAICommand {
 }
 
 extension AICommand {
-	/// The symbol its rows show.
+	/// The symbol its rows show: the default when it has none, or one this Mac can't draw.
 	public var displaySymbol: String {
-		symbol ?? Self.defaultSymbol
+		symbol.map { SymbolAvailability.drawable($0, fallback: Self.defaultSymbol) } ?? Self.defaultSymbol
 	}
 
 	/// What `{selection}` becomes in a prompt when Arx couldn't read the page's selection: the
