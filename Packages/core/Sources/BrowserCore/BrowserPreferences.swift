@@ -233,13 +233,11 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 	/// can't lose it. Stays on this Mac.
 	public var pageLookOnThisMac: SitePageLook?
 
-	/// Settings › Appearance & Sound › Transparent websites: sites are transparent unless their
-	/// site menu's Transparency says otherwise (DEV-1505 round 7; Max, 15 Dec 2026: "a setting
-	/// in Appearance that changes default appearance for websites"). Off by default since 20 Dec
-	/// 2026 (Max: "it's better if users enabled it on specific sites that look fine"); a saved
-	/// value is kept. Since
-	/// DEV-1562 it is a setting of its own beside ``pageLook`` (Max, 19 Dec). Only offered while
-	/// transparent pages are on, and kept while they're off. Stays on this Mac.
+	/// What Settings' Transparent websites was (DEV-1505 round 7): every site transparent unless
+	/// its site menu's Transparency said otherwise. The setting is gone since 23 Dec 2026 (Max:
+	/// only a site whose own Transparency is On is transparent), and nothing reads this: a saved
+	/// value is only kept as it was, "at least now", in case the choice comes back. Stays on this
+	/// Mac.
 	public var transparentPagesByDefault: Bool
 
 	/// When each unpinned tab of a profile that archives automatically was last on screen.

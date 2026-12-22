@@ -175,6 +175,10 @@ public struct SiteMenuFeature {
 		/// The Transparency the site's Boost keeps, read when the menu opens (DEV-1562).
 		public var storedPageTransparency: SitePageTransparency?
 
+		/// What the site gets without a Transparency of its own, read when the menu opens: its
+		/// closest parent domain's, or Off (DEV-1505, 23 Dec 2026). Transparency's Default.
+		public var inheritedPageTransparency: SitePageTransparency
+
 		/// The page's language, read when the menu opens, when it isn't the person's (DEV-904).
 		public var pageLanguage: String?
 
@@ -225,6 +229,7 @@ public struct SiteMenuFeature {
 			self.boosts = nil
 			self.storedPageLook = nil
 			self.storedPageTransparency = nil
+			self.inheritedPageTransparency = .off
 			self.pageLanguage = nil
 			self.translatedTabs = [:]
 			self._translation = Shared(.translation)
@@ -340,14 +345,23 @@ public struct SiteMenuFeature {
 				darkPage: context.darkPage,
 				pageLook: context.pageLook.map { look in
 					// A look this Arx can't show now is kept, and shown as the one the site gets.
-					.init(
+					// Default names what the site gets now: System for a transparent site while
+					// Website appearance is Original (23 Dec 2026), so it follows Transparency.
+					let transparency = context.pageTransparency.map { _ in
+						storedPageTransparency ?? inheritedPageTransparency
+					} ?? .off
+					return .init(
 						site: look.isOriginal ? .original : storedPageLook?.available(look.availability),
-						automatic: look.automatic,
+						automatic: DarkPagesConfiguration.defaultLook(
+							look.automatic,
+							transparency: transparency,
+							availability: look.availability
+						),
 						options: SitePageLook.offered(look.availability)
 					)
 				},
-				pageTransparency: context.pageTransparency.map { row in
-					.init(site: storedPageTransparency, automatic: row.automatic)
+				pageTransparency: context.pageTransparency.map { _ in
+					.init(site: storedPageTransparency, automatic: inheritedPageTransparency)
 				},
 				unreadBadges: unreadBadgesRow,
 				// WebKit pages have no WebUSB, WebHID, Web Serial or Web Bluetooth (DEV-1360).
@@ -492,6 +506,10 @@ public struct SiteMenuFeature {
 			state.storedPageTransparency = context.pageTransparency.flatMap { row in
 				MainActor.assumeIsolated { [engine] in engine.pageTransparency(context.profileID, row.site) }
 			}
+			state.inheritedPageTransparency = context.pageTransparency.map { row in
+				let sites = MainActor.assumeIsolated { [engine] in engine.pageTransparencySites()[context.profileID] ?? [:] }
+				return SitePageTransparency.inherited(by: row.site, in: sites)
+			} ?? .off
 			state.pageLanguage = nil
 			guard !context.isPrivate else {
 				// DEV-956: the opener's extensions allowed in private windows; nothing else.
@@ -1416,7 +1434,7 @@ extension SiteMenuFeature {
 		/// The site as the Boost names it, which keeps its Transparency.
 		public var site: String
 
-		/// What Default gives the site now: Settings' Transparent websites.
+		/// What Default gives the site, before the menu reads its parent domains': Off.
 		public var automatic: SitePageTransparency
 
 		public init(
@@ -1515,7 +1533,8 @@ extension MainFeature.State {
 	fileprivate static let transparentPagesAreOn: Bool = FeatureFlag.transparentPages.isOn()
 
 	/// The Transparency row (DEV-1562): an ordinary web page while transparent pages are on.
-	/// Default names Settings' Transparent websites.
+	/// Default is Off, or what a parent domain chose (the menu reads that as it opens): there's
+	/// no Transparent websites since 23 Dec 2026.
 	fileprivate func pageTransparencyContext(url: URL) -> SiteMenuFeature.PageTransparencyContext? {
 		guard
 			pageLooks.transparentPages,
@@ -1526,7 +1545,7 @@ extension MainFeature.State {
 
 		return .init(
 			site: host.contains(":") ? "[\(host)]" : host.lowercased(),
-			automatic: .init(transparentPagesByDefault)
+			automatic: .off
 		)
 	}
 

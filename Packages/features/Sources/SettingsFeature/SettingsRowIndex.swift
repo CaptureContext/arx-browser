@@ -266,7 +266,6 @@ extension SettingsSearchEntry {
 		case .row(.links, .linkStatus): flags.linkStatus
 		// Website appearance chooses among the looks dark pages give (DEV-1562).
 		case .row(.appearance, .websiteAppearance): flags.darkPages
-		case .row(.appearance, .transparentWebsites): flags.transparentPages
 		case .row(.appearance, .matchSite): flags.matchSite
 		case .row(.appearance, .windowMaterial): flags.windowMaterial
 		case .row(.general, .newTabPlacement): !flags.newTabsAtTop
@@ -482,9 +481,6 @@ extension SettingsAnchor {
 		// A plain choice (DEV-1562). It took Dark pages' place, so it also reaches Dark pages'
 		// key (DEV-1243), which agents that learned it still set.
 		case .websiteAppearance: .agent(.pageLook, .darkPages)
-
-		// A plain switch (DEV-1562).
-		case .transparentWebsites: .agent(.transparentWebsites)
 
 		case .windowBackground: .agent(.tintHue, .tintIntensity, .grainEnabled, .grainIntensity, .grainSize, .accentColor)
 

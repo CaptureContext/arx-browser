@@ -60,9 +60,6 @@ public struct GeneralPreferences: Equatable, Sendable {
 	/// field it is read from (dark pages' mode, DEV-1020).
 	public var pageLook: PageLookPreference
 
-	/// DEV-1505 round 7, DEV-1562: sites are transparent unless their site menu's Transparency
-	/// says otherwise.
-	public var transparentPagesByDefault: Bool
 	public var appIcon: AppIconStyle
 	public var hoverPreviewsEnabled: Bool
 	public var hoverPreviewSources: HoverPreviewSources
@@ -132,7 +129,6 @@ public struct GeneralPreferences: Equatable, Sendable {
 		soundsEnabled: Bool = false,
 		appTheme: AppTheme = .system,
 		pageLook: PageLookPreference = .init(),
-		transparentPagesByDefault: Bool = false,
 		appIcon: AppIconStyle = .dark,
 		hoverPreviewsEnabled: Bool = true,
 		hoverPreviewSources: HoverPreviewSources = .init(),
@@ -169,7 +165,6 @@ public struct GeneralPreferences: Equatable, Sendable {
 		self.soundsEnabled = soundsEnabled
 		self.appTheme = appTheme
 		self.pageLook = pageLook
-		self.transparentPagesByDefault = transparentPagesByDefault
 		self.appIcon = appIcon
 		self.hoverPreviewsEnabled = hoverPreviewsEnabled
 		self.hoverPreviewSources = hoverPreviewSources
@@ -241,7 +236,6 @@ extension BrowserPreferences {
 				soundsEnabled: soundsEnabled,
 				appTheme: appTheme,
 				pageLook: pageLookPreference,
-				transparentPagesByDefault: transparentPagesByDefault,
 				appIcon: appIcon,
 				hoverPreviewsEnabled: hoverPreviewsEnabled,
 				hoverPreviewSources: hoverPreviewSources,
@@ -280,7 +274,6 @@ extension BrowserPreferences {
 			soundsEnabled = newValue.soundsEnabled
 			appTheme = newValue.appTheme
 			pageLookPreference = newValue.pageLook
-			transparentPagesByDefault = newValue.transparentPagesByDefault
 			appIcon = newValue.appIcon
 			hoverPreviewsEnabled = newValue.hoverPreviewsEnabled
 			hoverPreviewSources = newValue.hoverPreviewSources

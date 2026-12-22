@@ -16,7 +16,8 @@ public struct SettingsAppearance {
 		/// none, so Website appearance offers the Light looks.
 		public var lightPagesAvailable: Bool
 
-		/// DEV-1505: `ARX_TRANSPARENT_PAGES` is on, so Appearance offers Transparent websites.
+		/// DEV-1505: `ARX_TRANSPARENT_PAGES` is on, so the site menu offers Transparency. Settings
+		/// has no row for it since 23 Dec 2026.
 		public var transparentPagesAvailable: Bool
 
 		/// The `ARX_MATCH_SITE_BACKGROUND` feature flag is on (DEV-1101). Without it Appearance shows
@@ -85,9 +86,6 @@ public struct SettingsAppearance {
 			/// A look this Arx can't show is ignored.
 			case pageLook(SitePageLook)
 
-			/// DEV-1505 round 7, DEV-1562: Transparent websites, whether sites are transparent
-			/// unless their site menu's Transparency says otherwise.
-			case transparentWebsites(Bool)
 			case appIcon(AppIconStyle)
 
 			/// Settings › Appearance › Sidebar (DEV-913).
@@ -133,13 +131,6 @@ public struct SettingsAppearance {
 			guard look.isOffered(state.pageLooks), look != state.pageLook else { return .none }
 
 			state.$general.withLock { $0.pageLook.choose(look) }
-			return .none
-		}
-
-		Pullback(\.ui.transparentWebsites) { state, isOn in
-			guard state.transparentPagesAvailable else { return .none }
-
-			state.$general.withLock { $0.transparentPagesByDefault = isOn }
 			return .none
 		}
 

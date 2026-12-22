@@ -100,32 +100,24 @@ internal struct SettingsRowAccessTests {
 		#expect(!SettingsCategory.agentPreferenceKeys(onlyDarkPages).contains(.showsLinkStatus))
 	}
 
-	/// DEV-1562: Website appearance shows with dark pages; Transparent websites, an agent's
-	/// switch, with transparent pages; the blur has no row since 20 Dec 2026, it's always on.
-	/// Neither flag shows the other's.
+	/// DEV-1562: Website appearance shows with dark pages. Transparent pages add no Settings row
+	/// since 23 Dec 2026 (Transparency is the site menu's), and the blur has none since 20 Dec.
 	@Test
-	internal func websiteAppearanceAndTransparentWebsitesShowWithTheirOwnFlags() async throws {
+	internal func websiteAppearanceShowsWithDarkPagesAndTransparentPagesAddNoRow() async throws {
 		let both = SettingsCategory.automationRows(.init(darkPages: true, transparentPages: true))
 		let appearance = try #require(both.first { $0.id == "row/appearance/websiteAppearance" })
 		expectNoDifference(appearance.access, .agent)
 		expectNoDifference(appearance.keys, [.pageLook, .darkPages])
-		let transparent = try #require(both.first { $0.id == "row/appearance/transparentWebsites" })
-		expectNoDifference(transparent.access, .agent)
-		expectNoDifference(transparent.keys, [.transparentWebsites])
-		#expect(!both.contains { $0.id.hasSuffix("Blur") })
+		#expect(!both.contains { $0.id.hasPrefix("row/appearance/transparent") })
+		expectNoDifference(
+			SettingsCategory.automationRows(.init(darkPages: true)).map(\.id),
+			both.map(\.id)
+		)
 
 		let onlyTransparent: SettingsFeatureFlags = .init(transparentPages: true)
 		let glass = SettingsCategory.automationRows(onlyTransparent)
 		#expect(!glass.contains { $0.id == "row/appearance/websiteAppearance" })
-		#expect(glass.contains { $0.id == "row/appearance/transparentWebsites" })
-		#expect(SettingsCategory.agentPreferenceKeys(onlyTransparent).contains(.transparentWebsites))
 		#expect(!SettingsCategory.agentPreferenceKeys(onlyTransparent).contains(.pageLook))
-
-		let onlyDark: SettingsFeatureFlags = .init(darkPages: true)
-		let opaque = SettingsCategory.automationRows(onlyDark)
-		#expect(opaque.contains { $0.id == "row/appearance/websiteAppearance" })
-		#expect(!opaque.contains { $0.id == "row/appearance/transparentWebsites" })
-		#expect(!SettingsCategory.agentPreferenceKeys(onlyDark).contains(.transparentWebsites))
 		#expect(!SettingsCategory.automationRows(.all).contains { $0.id == "row/appearance/darkPages" })
 	}
 

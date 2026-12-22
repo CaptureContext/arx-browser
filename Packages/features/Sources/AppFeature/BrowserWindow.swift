@@ -1530,9 +1530,9 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 	}
 
 	/// DEV-1020, DEV-1562: what the engine tones. The engine ignores a configuration it already
-	/// has. Transparent pages read each site's Transparency and Settings' Transparent websites
-	/// from it too (DEV-1505 round 7), with or without dark pages; a change restyles open pages
-	/// without a reload.
+	/// has. Transparent pages read each site's Transparency from it too (DEV-1505), with or
+	/// without dark pages, and a transparent site on Default gets System while Website appearance
+	/// is Original (23 Dec 2026); a change restyles open pages without a reload.
 	///
 	/// System follows Arx's own theme, as Dark pages' With the theme did: the app's effective
 	/// appearance, which is macOS's while Settings' theme is System.
@@ -1541,14 +1541,11 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		let looks = appearance.pageLooks
 		guard looks.darkPages || looks.transparentPages else { return }
 
-		keepOriginalSitesOpaqueOnce()
-
 		// Only what decides it is read, so the observation follows only those.
 		let isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
 		engine.client.setDarkPages(
 			.init(
 				look: appearance.pageLook,
-				transparentByDefault: appearance.general.transparentPagesByDefault,
 				appearanceIsDark: isDark,
 				profiles: store.workspace.profiles,
 				siteLooks: engine.client.pageLookSites(),
@@ -1557,31 +1554,6 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			)
 		)
 	}
-
-	/// DEV-1562: before a look and Transparency were separate, a site left as it draws itself
-	/// was also kept opaque. With transparent pages on, each such site gets a Transparency of Off
-	/// once, so it looks as it did; after that the two are the person's to set apart.
-	private func keepOriginalSitesOpaqueOnce() {
-		let profiles = store.workspace.profiles
-		guard
-			store.settings.appearance.transparentPagesAvailable,
-			!profiles.isEmpty,
-			!UserDefaults.standard.bool(forKey: Self.keptOriginalSitesOpaqueKey)
-		else { return }
-
-		UserDefaults.standard.set(true, forKey: Self.keptOriginalSitesOpaqueKey)
-		let sites = SitePageTransparency.sitesOpaqueBeforeTransparency(
-			profiles: profiles,
-			stored: engine.client.pageTransparencySites()
-		)
-		for (profile, sites) in sites {
-			for site in sites {
-				_ = engine.client.setPageTransparency(profile, site, .off)
-			}
-		}
-	}
-
-	private static let keptOriginalSitesOpaqueKey: String = "ArxKeptOriginalSitesOpaque"
 
 	/// DEV-1505 round 3: the blur behind transparent pages' faint bars and floating boxes, always
 	/// on since 20 Dec 2026 (Max: "bg blur should be enabled by default for such pages, no need

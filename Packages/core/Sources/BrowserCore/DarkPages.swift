@@ -126,8 +126,10 @@ public enum SitePageLook: String, CaseIterable, Codable, Sendable {
 }
 
 /// Whether the window shows through a site's backgrounds (DEV-1505, DEV-1562), while transparent
-/// pages are on. The site menu's Transparency chooses one for a site, where none is Default:
-/// the site follows Settings' Transparency. It is independent of the site's ``SitePageLook``.
+/// pages are on. The site menu's Transparency chooses one for a site, where none is Default: Off,
+/// or what a parent domain chose (there's no global switch since 23 Dec 2026). It is independent
+/// of the site's ``SitePageLook``, except that a transparent site whose look is Default gets
+/// System while Website appearance is Original (``DarkPagesConfiguration/defaultLook(_:transparency:availability:)``).
 /// A choice is kept while transparent pages are off, and does nothing then.
 public enum SitePageTransparency: String, CaseIterable, Codable, Sendable {
 	/// Faint backgrounds, so the window shows through the page.
@@ -142,20 +144,31 @@ public enum SitePageTransparency: String, CaseIterable, Codable, Sendable {
 
 	public var isOn: Bool { self == .on }
 
-	/// The sites to give a Transparency of Off, once, when an Arx with transparent pages on first
-	/// runs a build that has Transparency. Before DEV-1562 a site left as it draws itself (the
-	/// Light look then, Original now) was also kept opaque; a look no longer says that. Each
-	/// profile's dark pages off sites that have no Transparency of their own.
-	public static func sitesOpaqueBeforeTransparency(
-		profiles: some Sequence<Profile>,
-		stored: [Profile.ID: [String: Self]]
-	) -> [Profile.ID: [String]] {
-		var sites: [Profile.ID: [String]] = [:]
-		for profile in profiles {
-			let missing = (profile.darkPagesOffSites ?? []).filter { stored[profile.id]?[$0] == nil }
-			if !missing.isEmpty { sites[profile.id] = missing }
+	/// The Transparency `site` gets: its own, else the closest parent domain's that has one, else
+	/// Off. `sites` are one profile's choices, by the site as the Boost names it.
+	public static func effective(
+		for site: String,
+		in sites: [String: Self]
+	) -> Self {
+		var name = site.lowercased()
+		while !name.isEmpty {
+			if let transparency = sites[name] { return transparency }
+			guard !name.hasPrefix("["), let dot = name.firstIndex(of: ".") else { break }
+
+			name = String(name[name.index(after: dot)...])
 		}
-		return sites
+		return .off
+	}
+
+	/// What a site without a Transparency of its own gets: what its closest parent domain chose,
+	/// or Off. The site menu's Default names it.
+	public static func inherited(
+		by site: String,
+		in sites: [String: Self]
+	) -> Self {
+		guard !site.hasPrefix("["), let dot = site.firstIndex(of: ".") else { return .off }
+
+		return effective(for: String(site[site.index(after: dot)...]), in: sites)
 	}
 }
 
@@ -198,9 +211,7 @@ public struct PageLookAvailability: Equatable, Sendable {
 /// ``lookOnThisMac``, then the mode alone. A look that disagrees with the mode was written
 /// before a 0.5.0 Mac changed the mode, so the mode decides.
 ///
-/// Whether sites are transparent by default isn't part of it:
-/// `BrowserPreferences.transparentPagesByDefault` is the same field, on this Mac, that the
-/// builds before DEV-1562 kept.
+/// Transparency isn't part of it: each site chooses its own (``SitePageTransparency``).
 public struct PageLookPreference: Equatable, Sendable {
 	public var darkPages: DarkPagesMode
 	public var look: SitePageLook?
@@ -276,14 +287,12 @@ public struct DarkPagesConfiguration: Equatable, Sendable {
 	/// The sites that are light whatever the default.
 	public var lightSites: [Profile.ID: [String]]
 
-	/// The sites whose Transparency is Off: transparent pages show them opaque.
+	/// The sites whose Transparency is Off: transparent pages show them opaque, a subdomain of a
+	/// transparent site included.
 	public var opaqueSites: [Profile.ID: [String]]
 
-	/// Whether transparent pages show every other site transparent (DEV-1505 round 7): Settings'
-	/// Transparency. Off, they show only ``transparentSites`` transparent.
-	public var transparentByDefault: Bool
-
-	/// The sites whose Transparency is On, listed while ``transparentByDefault`` is off.
+	/// The sites whose Transparency is On, with their subdomains: the only sites transparent
+	/// pages show transparent (since 23 Dec 2026 there's no Transparent websites).
 	public var transparentSites: [Profile.ID: [String]]
 
 	/// Whether Arx's windows are dark, so a page nothing tones still gets a dark color scheme.
@@ -297,7 +306,6 @@ public struct DarkPagesConfiguration: Equatable, Sendable {
 		onSites: [Profile.ID: [String]] = [:],
 		lightSites: [Profile.ID: [String]] = [:],
 		opaqueSites: [Profile.ID: [String]] = [:],
-		transparentByDefault: Bool = true,
 		transparentSites: [Profile.ID: [String]] = [:],
 		appearanceIsDark: Bool = false
 	) {
@@ -307,7 +315,6 @@ public struct DarkPagesConfiguration: Equatable, Sendable {
 		self.onSites = onSites
 		self.lightSites = lightSites
 		self.opaqueSites = opaqueSites
-		self.transparentByDefault = transparentByDefault
 		self.transparentSites = transparentSites
 		self.appearanceIsDark = appearanceIsDark
 	}
@@ -315,20 +322,42 @@ public struct DarkPagesConfiguration: Equatable, Sendable {
 	/// Off, as it is while the feature flag is off or the engine can't darken pages.
 	public static let off: Self = .init(isActive: false)
 
-	/// The configuration for Settings' look and Transparency, Arx's windows' appearance and the
-	/// organization's profiles, with each profile's sites that chose their own (DEV-1562):
+	/// The look a site whose Page look is Default gets (DEV-1505, 23 Dec 2026): Settings' look,
+	/// made one this Arx can show, except that a transparent site gets System while that is
+	/// Original, so its text reads on the window. Without transparent pages, or on an Arx that
+	/// can't show System, it is Settings' look.
+	public static func defaultLook(
+		_ look: SitePageLook,
+		transparency: SitePageTransparency,
+		availability: PageLookAvailability
+	) -> SitePageLook {
+		let shown = look.available(availability)
+		guard
+			shown == .original,
+			transparency.isOn,
+			availability.transparentPages,
+			SitePageLook.system.isOffered(availability)
+		else { return shown }
+
+		return .system
+	}
+
+	/// The configuration for Settings' look, Arx's windows' appearance and the organization's
+	/// profiles, with each profile's sites that chose their own (DEV-1562):
 	///
 	/// - Original is the profile's dark pages off sites, as Arx 0.5.0 and the Dark Page command
 	///   set them. Such a site is Original whatever else lists it.
 	/// - Every other look is in `siteLooks`, by site. Its tone for the appearance puts the site
 	///   with the dark ones or the light ones.
 	/// - `siteTransparency` lists the sites whose Transparency is On or Off, whatever their look.
-	/// - Every other site gets `look` and `transparentByDefault`.
+	///   Only the ones that are On, and their subdomains, are transparent.
+	/// - Every other site gets `look`; while that is Original, a transparent site with no look of
+	///   its own, or of a parent domain's, gets System (``defaultLook(_:transparency:availability:)``),
+	///   and a subdomain kept opaque under it stays Original. No saved look changes.
 	///
 	/// Each look is first made one this Arx can show (``SitePageLook/available(_:)``).
 	public init(
 		look: SitePageLook,
-		transparentByDefault: Bool = false,
 		appearanceIsDark: Bool,
 		profiles: some Sequence<Profile>,
 		siteLooks: [Profile.ID: [String: SitePageLook]] = [:],
@@ -342,26 +371,43 @@ public struct DarkPagesConfiguration: Equatable, Sendable {
 		var opaqueSites: [Profile.ID: [String]] = [:]
 		var transparentSites: [Profile.ID: [String]] = [:]
 		var seen: Set<Profile.ID> = []
+		let covers = { (parent: String, site: String) in site == parent || site.hasSuffix("." + parent) }
 		for profile in profiles where seen.insert(profile.id).inserted {
 			var off = profile.darkPagesOffSites ?? []
-			let isOriginal = { (site: String) in off.contains { $0 == site || site.hasSuffix("." + $0) } }
+			let isOriginal = { (site: String) in off.contains { covers($0, site) } }
 			var on: [String] = []
 			var light: [String] = []
-			for (site, stored) in (siteLooks[profile.id] ?? [:]).sorted(by: { $0.key < $1.key }) where !isOriginal(site) {
+			let choices = siteTransparency[profile.id] ?? [:]
+			var looks = siteLooks[profile.id] ?? [:]
+			let chosenLooks = Array(looks.keys)
+			let hasOwnLook = { (site: String) in isOriginal(site) || chosenLooks.contains { covers($0, site) } }
+			var gotSystem: [String] = []
+			for (site, transparency) in choices.sorted(by: { $0.key < $1.key }) where transparency.isOn && !hasOwnLook(site) {
+				let given = Self.defaultLook(look, transparency: .on, availability: availability)
+				if given != look.available(availability) {
+					looks[site] = given
+					gotSystem.append(site)
+				}
+			}
+			// A subdomain kept opaque under a site that got System stays as Settings' look has it.
+			for (site, transparency) in choices where !transparency.isOn && !hasOwnLook(site) {
+				if gotSystem.contains(where: { $0 != site && covers($0, site) }) { looks[site] = look.available(availability) }
+			}
+			for (site, stored) in looks.sorted(by: { $0.key < $1.key }) where !isOriginal(site) {
 				switch stored.tone(appearanceIsDark: appearanceIsDark, availability: availability) {
 				case .original: off.append(site)
 				case .dark: on.append(site)
 				case .light: light.append(site)
 				}
 			}
-			let transparency = (siteTransparency[profile.id] ?? [:]).sorted { $0.key < $1.key }
+			let transparency = choices.sorted { $0.key < $1.key }
 			let opaque = transparency.filter { !$0.value.isOn }.map(\.key)
 			let transparent = transparency.filter(\.value.isOn).map(\.key)
 			if !off.isEmpty { offSites[profile.id] = off }
 			if !on.isEmpty { onSites[profile.id] = on }
 			if !light.isEmpty { lightSites[profile.id] = light }
 			if !opaque.isEmpty { opaqueSites[profile.id] = opaque }
-			if !transparentByDefault, !transparent.isEmpty { transparentSites[profile.id] = transparent }
+			if !transparent.isEmpty { transparentSites[profile.id] = transparent }
 		}
 		self.init(
 			isActive: tone == .dark,
@@ -370,7 +416,6 @@ public struct DarkPagesConfiguration: Equatable, Sendable {
 			onSites: onSites,
 			lightSites: lightSites,
 			opaqueSites: opaqueSites,
-			transparentByDefault: transparentByDefault,
 			transparentSites: transparentSites,
 			appearanceIsDark: appearanceIsDark
 		)

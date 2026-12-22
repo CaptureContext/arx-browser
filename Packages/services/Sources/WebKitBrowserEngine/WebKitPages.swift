@@ -69,16 +69,15 @@ public final class WebKitPages {
 	public private(set) var opaquePages: Set<Tab.ID> = []
 
 	/// What a transparent page takes beside its Boosts: its profile's sites kept opaque, the blur,
-	/// and whether it's opaque everywhere: its window in full screen, or Settings' Transparent
-	/// websites is off (DEV-1505 round 7, DEV-1562), when only its profile's sites whose
-	/// Transparency is On are.
+	/// and its profile's sites whose Transparency is On, the only ones transparent (DEV-1505,
+	/// 23 Dec 2026), none while its window is in full screen.
 	internal func transparentPageStyle(_ page: WebKitPage) -> BoostStyles.Page {
 		let profile = darkPagesProfile(page)
 		let fullScreen = opaquePages.contains(page.tabID)
 		return .init(
 			opaqueSites: Set(darkPages.opaqueSites(for: profile)),
 			blur: transparentPageBlur,
-			isOpaque: fullScreen || !darkPages.transparentByDefault,
+			isOpaque: true,
 			transparentSites: fullScreen ? [] : Set(darkPages.transparentSites(for: profile))
 		)
 	}
@@ -259,7 +258,6 @@ public final class WebKitPages {
 		guard configuration != darkPages else { return }
 
 		let opaqueChanged = configuration.opaqueSites != darkPages.opaqueSites
-			|| configuration.transparentByDefault != darkPages.transparentByDefault
 			|| configuration.transparentSites != darkPages.transparentSites
 		darkPages = configuration
 		for page in pages.values {

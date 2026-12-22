@@ -184,37 +184,6 @@ internal struct AutomationSettingsFeatureTests {
 		#expect(Self.failure(state, .setPreferences([.init(key: .pageLook, value: .string("light"))])) == nil)
 	}
 
-	/// DEV-1562: Transparent websites is an agent's switch while transparent pages are on, and
-	/// out of reach while they're off.
-	@Test
-	func transparentWebsitesChangesThroughTheSettingsReducerWhileTransparentPagesAreOn() async throws {
-		var state = Fixture.state()
-		state.settings.appearance.darkPagesAvailable = true
-		state.settings.appearance.transparentPagesAvailable = false
-		expectNoDifference(
-			Self.failure(state, .setPreferences([.init(key: .transparentWebsites, value: .bool(true))])),
-			.invalidRequest
-		)
-
-		// Off by default since 20 Dec 2026.
-		state.settings.appearance.transparentPagesAvailable = true
-		#expect(!state.settings.general.transparentPagesByDefault)
-		let look = state.settings.appearance.pageLook
-		let (store, responses) = Fixture.store(state)
-
-		let change = Self.change(state, .setPreferences([.init(key: .transparentWebsites, value: .bool(true))]))
-		await store.send(.automation(.event(.host(.request(change)))))
-		await store.finish()
-		await store.skipReceivedActions(strict: false)
-		#expect(store.state.settings.general.transparentPagesByDefault)
-		expectNoDifference(store.state.settings.appearance.pageLook, look)
-		guard case let .settings(result) = responses.value.last else {
-			Issue.record("The change did not settle: \(String(describing: responses.value.last))")
-			return
-		}
-		expectNoDifference(result.preferences?.first { $0.key == .transparentWebsites }?.value, .bool(true))
-	}
-
 	@Test
 	func darkPagesAreOutOfReachWhileTheirFlagIsOff() async throws {
 		let state = Fixture.state()

@@ -23,11 +23,8 @@ internal struct SettingsSearchTests {
 
 			// General › Tabs places one placement row without `ARX_NEW_TABS_AT_TOP`, two with it
 			// (DEV-1174).
-			// Appearance places Transparent websites and the blur only with `ARX_TRANSPARENT_PAGES`
-			// (DEV-1505, DEV-1562).
 			let placed = try Self.anchors(in: category)
 				.union(category == .general ? Self.anchors(in: category, newTabsAtTop: true) : [])
-				.union(category == .appearance ? Self.anchors(in: category, transparentPages: false) : [])
 			let missing = expected.subtracting(placed)
 			#expect(missing.isEmpty, "\(category) doesn't place \(missing.map(\.rawValue).sorted())")
 		}
@@ -94,15 +91,9 @@ internal struct SettingsSearchTests {
 		("darken", .row(.appearance, .websiteAppearance)),
 		("lighten", .row(.appearance, .websiteAppearance)),
 		("page look", .row(.appearance, .websiteAppearance)),
-		("Transparent websites", .row(.appearance, .transparentWebsites)),
-		("see-through", .row(.appearance, .transparentWebsites)),
-		("opaque", .row(.appearance, .transparentWebsites)),
 		("Match site", .row(.appearance, .matchSite)),
 		("website color", .row(.appearance, .matchSite)),
 		("Window material", .row(.appearance, .windowMaterial)),
-		// The blur has no switch of its own: Transparent websites turns it on (20 Dec 2026).
-		("blur", .row(.appearance, .transparentWebsites)),
-		("frosted", .row(.appearance, .transparentWebsites)),
 	])
 	func queriesFindTheirSetting(_ query: String, _ destination: SettingsDestination) {
 		let results = SettingsCategory.searchIndex.matching(query)
@@ -111,7 +102,7 @@ internal struct SettingsSearchTests {
 
 	/// Rows behind a feature flag are found only while it shows them: Link Status (DEV-1111),
 	/// Dark pages (DEV-1141), Match site (DEV-1170), Window material (while windows are
-	/// see-through), Transparent websites (DEV-1505) and General › Tabs' two placement rows, which
+	/// see-through) and General › Tabs' two placement rows, which
 	/// replace the one (DEV-1174). Dark mode still finds the theme first.
 	@Test
 	func flaggedRowsAreFoundOnlyWithTheirFeatureFlag() {
@@ -123,15 +114,13 @@ internal struct SettingsSearchTests {
 				.row(.appearance, .websiteAppearance),
 				.row(.appearance, .matchSite),
 				.row(.appearance, .windowMaterial),
-				.row(.appearance, .transparentWebsites),
 				.row(.general, .openedTabPlacement),
 			]
 		)
 		// Without transparent pages, "blur" finds the window's material (DEV-1505 round 3).
 		let materialOnly = index.filter { $0.isAvailable(.init(windowMaterial: true)) }
 		expectNoDifference(materialOnly.matching("blur").first?.destination, .row(.appearance, .windowMaterial))
-		// Website appearance shows with dark pages and Transparent websites with transparent
-		// pages, each whatever the other does (DEV-1562).
+		// Website appearance shows with dark pages, whatever transparent pages do (DEV-1562).
 		expectNoDifference(
 			Set(index.filter { !$0.isAvailable(.all) }.map(\.destination)),
 			[.row(.general, .newTabPlacement)]
@@ -142,15 +131,9 @@ internal struct SettingsSearchTests {
 			#expect(shown.matching("dark mode").contains { $0.destination == .row(.appearance, .websiteAppearance) })
 			expectNoDifference(shown.matching("dark mode").first?.destination, .row(.appearance, .theme))
 		}
-		for flags: SettingsFeatureFlags in [.init(darkPages: true, transparentPages: true), .init(transparentPages: true)] {
-			let shown = index.filter { $0.isAvailable(flags) }
-			expectNoDifference(shown.matching("transparent websites").first?.destination, .row(.appearance, .transparentWebsites))
-			#expect(!shown.matching("transparent").contains { $0.destination == .row(.appearance, .websiteAppearance) })
-		}
 		let hidden = index.filter { $0.isAvailable(.init()) }
 		#expect(!hidden.matching("night").contains { $0.destination == .row(.appearance, .websiteAppearance) })
 		#expect(!index.filter { $0.isAvailable(.init(transparentPages: true)) }.matching("night").contains { $0.destination == .row(.appearance, .websiteAppearance) })
-		#expect(!index.filter { $0.isAvailable(.init(darkPages: true)) }.matching("see-through").contains { $0.destination == .row(.appearance, .transparentWebsites) })
 	}
 
 	/// DEV-871: search finds AI Commands only in a build that lists it.
@@ -299,7 +282,7 @@ internal struct SettingsSearchTests {
 		// Match site shows only with its feature flag (DEV-1170).
 		state.appearance.matchSiteAvailable = true
 
-		// Transparent websites and the blur show only with their feature flag (DEV-1505).
+		// Transparent pages show nothing in Settings since 23 Dec 2026 (DEV-1505).
 		state.appearance.transparentPagesAvailable = transparentPages
 		let store = Store(initialState: state) {
 			SettingsFeature()

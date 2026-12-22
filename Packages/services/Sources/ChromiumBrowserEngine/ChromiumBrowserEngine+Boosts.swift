@@ -8,7 +8,7 @@ import ElementPicker
 /// document-start scripts, so a picked element's factor holds as a document loads, and a change
 /// goes to every page of the profile, and to the document it shows now, at once. Only while
 /// transparent pages are active: today a Boost sets only background factors, which Blink's
-/// translucency rule reads. Private pages take none.
+/// translucency rule reads. Private pages take none: their script only keeps them opaque.
 extension ChromiumBrowserEngine {
 	/// Keeps the profiles' Boosts in `store` and applies them to every page.
 	public func keepBoosts(_ store: BoostsStore) {
@@ -36,12 +36,15 @@ extension ChromiumBrowserEngine {
 		for id: Tab.ID,
 		page: ChromiumPage
 	) -> String? {
+		guard transparentPagesAreActive else { return nil }
 		guard
-			transparentPagesAreActive,
 			let store = boostsStore,
 			let profile = pageProfiles[id],
 			!page.isPrivate
-		else { return nil }
+		else {
+			// A private page, or one without Boosts, is opaque: Blink fades nothing on it.
+			return BoostStyles.documentStartScript(boosts: [:], page: .init(isOpaque: true))
+		}
 
 		let boosts = store.boosts(for: profile)
 		let style = transparentPageStyle(for: id, profile: profile)

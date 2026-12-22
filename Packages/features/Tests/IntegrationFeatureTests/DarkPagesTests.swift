@@ -9,7 +9,7 @@ import _TestSupport
 @testable import AppFeature
 @testable import MainFeature
 
-/// DEV-1020, DEV-1562: Settings' Website appearance and Transparent websites, the Dark Page
+/// DEV-1020, DEV-1562: Settings' Website appearance, the Dark Page
 /// command, and the site menu's switch, Page look and Transparency.
 @Suite(.dependencies)
 @MainActor
@@ -53,7 +53,7 @@ internal struct DarkPagesTests {
 	}
 
 	/// DEV-1562: every look saves with the mode an Arx 0.5.0 on another Mac reads it as, and
-	/// leaves Transparent websites as it was.
+	/// leaves the Transparent websites an earlier build saved as it was.
 	@Test(arguments: SitePageLook.allCases)
 	internal func everyLookSavesWithWhatAnOlderArxReads(_ look: SitePageLook) async throws {
 		var (state, document) = Self.state(available: true, transparent: true)
@@ -171,42 +171,57 @@ internal struct DarkPagesTests {
 		#expect(store.state.main.siteMenuContext?.darkPage == false)
 	}
 
-	/// DEV-1562: Settings' Transparent websites saves on this Mac while transparent pages are on,
-	/// reaches every window's site menu, and leaves the look alone. Off by default since 20 Dec
-	/// 2026, so the site menu's Transparency names Off as Default.
+	/// DEV-1505, 23 Dec 2026: there's no Transparent websites, so the site menu's Transparency
+	/// names Off as Default, whatever an earlier build saved; and while Website appearance is
+	/// Original, Page look's Default names System for a transparent site, following Transparency
+	/// as it's switched. Another look is Default whatever Transparency does.
 	@Test
-	internal func transparentWebsitesSavesApartFromTheLook() async throws {
-		let (state, document) = Self.state(available: true, look: .dark, transparent: true)
-		#expect(!state.main.transparentPagesByDefault)
-		#expect(state.main.siteMenuContext?.pageTransparency?.automatic == .off)
+	internal func pageLooksDefaultFollowsTheSitesTransparency() async throws {
+		var (state, document) = Self.state(available: true, transparent: true) {
+			$0.pageLookPreference.choose(.original)
+			$0.transparentPagesByDefault = true
+		}
+		state.main.siteMenu.context = state.main.siteMenuContext
+		#expect(document.preferences.transparentPagesByDefault)
+		#expect(state.main.siteMenu.menu?.pageTransparency == .init(site: nil, automatic: .off))
+		#expect(state.main.siteMenu.menu?.pageLook?.automatic == .original)
 		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
 			$0.workspaceDocument = document
+			$0.browserEngine.setPageTransparency = { _, _, _ in true }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.settings(.appearance(.ui(.transparentWebsites(true)))))
+		await store.send(.main(.ui(.siteMenu(.setPageTransparency(.on)))))
+		#expect(store.state.main.siteMenu.menu?.pageLook?.automatic == .system)
+		#expect(store.state.main.siteMenu.menu?.pageLook?.site == nil)
+		await store.send(.main(.ui(.siteMenu(.setPageTransparency(.off)))))
+		#expect(store.state.main.siteMenu.menu?.pageLook?.automatic == .original)
+		await store.send(.main(.ui(.siteMenu(.setPageTransparency(nil)))))
+		#expect(store.state.main.siteMenu.menu?.pageLook?.automatic == .original)
+
+		// A parent domain's On is what Default gives.
+		var inherited = store.state
+		inherited.main.siteMenu.inheritedPageTransparency = .on
+		#expect(inherited.main.siteMenu.menu?.pageTransparency == .init(site: nil, automatic: .on))
+		#expect(inherited.main.siteMenu.menu?.pageLook?.automatic == .system)
+		inherited.main.siteMenu.storedPageTransparency = .off
+		#expect(inherited.main.siteMenu.menu?.pageLook?.automatic == .original)
+
+		// With another look, Default is that look, transparent or not.
+		await store.send(.settings(.appearance(.ui(.pageLook(.dark)))))
+		await store.send(.main(.ui(.siteMenu(.setPageTransparency(.on)))))
+		var dark = store.state
+		dark.main.siteMenu.context = dark.main.siteMenuContext
+		#expect(dark.main.siteMenu.menu?.pageLook?.automatic == .dark)
+		// The saved Transparent websites is kept as it was.
 		#expect(document.preferences.transparentPagesByDefault)
-		#expect(store.state.main.transparentPagesByDefault)
-		#expect(store.state.main.siteMenuContext?.pageTransparency?.automatic == .on)
 
-		await store.send(.settings(.appearance(.ui(.transparentWebsites(false)))))
-		#expect(!document.preferences.transparentPagesByDefault)
-		#expect(document.preferences.pageLook == .dark)
-		#expect(document.preferences.darkPages == .always)
-		#expect(!store.state.main.transparentPagesByDefault)
-		#expect(store.state.main.siteMenuContext?.pageTransparency?.automatic == .off)
-
-		await store.send(.settings(.appearance(.ui(.pageLook(.system)))))
-		#expect(!document.preferences.transparentPagesByDefault)
-
-		// With transparent pages off the switch isn't there, and sets nothing.
-		let (off, offDocument) = Self.state(available: true, look: .dark)
-		let hidden = TestStore(initialState: off) { AppFeature() } withDependencies: {
-			$0.workspaceDocument = offDocument
-		}
-		hidden.exhaustivity = .off(showSkippedAssertions: false)
-		await hidden.send(.settings(.appearance(.ui(.transparentWebsites(true)))))
-		#expect(!offDocument.preferences.transparentPagesByDefault)
+		// Without transparent pages there's no Transparency, and no look changes.
+		var (off, _) = Self.state(available: true)
+		off.main.siteMenu.context = off.main.siteMenuContext
+		off.main.siteMenu.storedPageTransparency = .on
+		#expect(off.main.siteMenu.menu?.pageTransparency == nil)
+		#expect(off.main.siteMenu.menu?.pageLook?.automatic == .original)
 	}
 
 	/// DEV-1562: the site menu's Transparency goes to the site's Boost, On, Off or Default, and
@@ -217,7 +232,7 @@ internal struct DarkPagesTests {
 		state.main.siteMenu.context = state.main.siteMenuContext
 		state.main.siteMenu.storedPageLook = .dark
 		let row = try #require(state.main.siteMenu.context?.pageTransparency)
-		// Transparent websites is off by default (20 Dec 2026): Default (Off).
+		// There's no Transparent websites since 23 Dec 2026: Default (Off).
 		#expect(row.automatic == .off)
 		#expect(state.main.siteMenu.menu?.pageTransparency == .init(site: nil, automatic: .off))
 		let kept = LockIsolated<[(String, SitePageTransparency?)]>([])
@@ -376,7 +391,6 @@ internal struct DarkPagesTests {
 	internal func transparencyIsKeptWhileTransparentPagesAreOff() async throws {
 		var (state, document) = Self.state(available: true, look: .dark, transparent: true) {
 			$0.pageLookPreference.choose(.dark)
-			$0.transparentPagesByDefault = false
 		}
 		state.main.siteMenu.context = state.main.siteMenuContext
 		state.main.siteMenu.storedPageTransparency = .on
@@ -401,7 +415,8 @@ internal struct DarkPagesTests {
 
 	/// DEV-1562: what Settings shows on update, for every value an older Arx left: Arx 0.5.0's
 	/// three modes, and the builds before 0.6.0 that added sites transparent by default. The
-	/// mode is the look, and transparent by default is Transparent websites, each as it was.
+	/// mode is the look; transparent by default is kept but makes no site transparent since 23 Dec
+	/// 2026, so Transparency's Default is Off and the look's Default is the look.
 	@Test(arguments: [
 		(DarkPagesMode.off, false, false, SitePageLook.original),
 		(.withTheme, false, false, .system),
@@ -429,9 +444,10 @@ internal struct DarkPagesTests {
 		#expect(state.settings.appearance.pageLook == look)
 		#expect(state.main.defaultPageLook == look)
 		#expect(state.main.darkPagesOffered == (look.darkPagesMode != .off))
-		#expect(state.settings.appearance.general.transparentPagesByDefault == transparentByDefault)
-		#expect(state.main.transparentPagesByDefault == transparentByDefault)
-		#expect(state.main.siteMenuContext?.pageTransparency?.automatic == (transparentPages ? .init(transparentByDefault) : nil))
+		#expect(state.main.siteMenuContext?.pageTransparency?.automatic == (transparentPages ? .off : nil))
+		var menu = state
+		menu.main.siteMenu.context = menu.main.siteMenuContext
+		#expect(menu.main.siteMenu.menu?.pageLook?.automatic == look)
 	}
 
 	private static func state(
