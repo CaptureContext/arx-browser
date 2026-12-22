@@ -136,6 +136,18 @@ internal struct AICommandTests {
 
 	// MARK: - Answers
 
+	/// The length is a preference: the prompt gives it as an aim, and a clear longer name is kept.
+	@Test
+	internal func renamingPrefersAShortNameWithoutRequiringOne() {
+		let prompt = AIAutomation(id: UUID(), name: "Rename", trigger: .tabMenu, instructions: "Project first").prompt
+		#expect(prompt.contains("Aim for about \(AIAutomation.preferredTitleLength) characters"))
+		#expect(prompt.hasSuffix("Project first"))
+
+		let clear = "Daily Tracking – Onboarding Funnel, Live"
+		#expect(clear.count > AIAutomation.preferredTitleLength)
+		#expect(AIAutomationAnswer.title(from: clear) == clear)
+	}
+
 	@Test
 	internal func anAnswerBecomesOneShortTitle() {
 		#expect(AIAutomationAnswer.title(from: "GitHub PRs") == "GitHub PRs")

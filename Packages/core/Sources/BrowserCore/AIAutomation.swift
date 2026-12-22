@@ -14,7 +14,7 @@ public struct AIAutomation: Codable, Equatable, Identifiable, Sendable {
 	public var action: Action
 	public var isEnabled: Bool
 
-	/// The person's own words for the assistant, such as "keep it to two words". Optional.
+	/// The person's own words for the assistant, such as "start with the project's name". Optional.
 	public var instructions: String
 
 	/// The site a "page finished loading" automation runs on (DEV-1518), such as `github.com`:
@@ -155,6 +155,10 @@ public struct AIAutomation: Codable, Equatable, Identifiable, Sendable {
 	public static let nameLimit: Int = 80
 	public static let instructionsLimit: Int = 1000
 
+	/// The length a tab's new name aims for, which about fits a sidebar row. A preference the
+	/// assistant may exceed for clarity: only ``AIAutomationAnswer/titleLimit`` cuts a name.
+	public static let preferredTitleLength: Int = 30
+
 	public func validate() throws {
 		guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw Failure.emptyName }
 		guard name.count <= Self.nameLimit, instructions.count <= Self.instructionsLimit else { throw Failure.tooLong }
@@ -215,9 +219,18 @@ public struct AIAutomation: Codable, Equatable, Identifiable, Sendable {
 		switch action {
 		case .renameTab:
 			prompt = """
-			Suggest a short title for the attached browser tab, so the person can tell it apart in \
-			their sidebar: at most five words, in the page's language, with no quotes, emoji or \
-			trailing punctuation. Answer with the title alone, on one line.
+			Name the attached browser tab for the person's sidebar, so they know at a glance what it is. \
+			The site's icon shows beside the name.
+
+			- Choose the wording and structure that suit the site and the page.
+			- For a site's home page or main dashboard, use the product's name alone.
+			- For a specific page, lead with what sets it apart. Leave the site out unless the \
+			name is unclear without it.
+			- Keep names of products, projects and people as they're written. Drop slogans and counters.
+			- Aim for about \(Self.preferredTitleLength) characters. Go over only when a shorter name would be unclear.
+			- Use the page's language, with no quotes, emoji or trailing punctuation.
+
+			Answer with the name alone, on one line.
 			"""
 
 		case .moveTab:
@@ -245,7 +258,7 @@ public struct AIAutomation: Codable, Equatable, Identifiable, Sendable {
 		}
 		let instructions = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
 		if !instructions.isEmpty {
-			prompt += "\n\nThe person's own instructions: \(instructions)"
+			prompt += "\n\nThe person's own instructions, which win over the advice above: \(instructions)"
 		}
 		return prompt
 	}

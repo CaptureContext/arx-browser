@@ -239515,55 +239515,55 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zwei Wörter, zuerst der Name der Website"
+            "value": "Mit dem Namen des Projekts beginnen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Two words, the site's name first"
+            "value": "Start with the project's name"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dos palabras, primero el nombre del sitio"
+            "value": "Empieza por el nombre del proyecto"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deux mots, le nom du site en premier"
+            "value": "Commencer par le nom du projet"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "2語で、サイト名を先に"
+            "value": "プロジェクト名を先に"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dwa słowa, najpierw nazwa witryny"
+            "value": "Zacznij od nazwy projektu"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Два слова, сначала название сайта"
+            "value": "Сначала название проекта"
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Два слова, спершу назва сайту"
+            "value": "Спершу назва проєкту"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "两个词，网站名称在前"
+            "value": "项目名称在前"
           }
         }
       }
