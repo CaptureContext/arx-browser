@@ -197,11 +197,12 @@ public enum BoostStyles {
 		public var blur: Double?
 
 		/// The page is opaque on every site: its window is in full screen, with nothing behind it
-		/// to show through (DEV-1505 round 6), or Settings' Transparent websites is off (round 7).
+		/// to show through (DEV-1505 round 6). Since 23 Dec 2026 the app sends every page opaque, but
+		/// for its ``transparentSites``.
 		public var isOpaque: Bool
 
 		/// The sites transparent on a page opaque everywhere else: their Transparency is On
-		/// while Settings' Transparent websites is off (round 7).
+		/// (round 7), with their subdomains.
 		public var transparentSites: Set<String>
 
 		public init(

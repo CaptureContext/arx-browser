@@ -8,12 +8,11 @@ import ElementPicker
 /// faint root shows the page card behind it. Only on an engine that scales backgrounds: without
 /// it, a page whose root paints nothing would show the window with nothing over it.
 ///
-/// Round 3 (Max, 14 Dec 2026): a site whose page look is Dark or Light stays opaque (the app
-/// lists them in `DarkPagesConfiguration.opaqueSites`). Its Boost
-/// sheet sets `--arx-transparent-mode: off`, so Blink fades nothing there, and its page gets its
-/// base color back as it shows the site, so a site that paints no background of its own isn't
-/// see-through either. The blur behind faint bars and floating boxes is `--arx-transparent-blur`
-/// in the same sheet, on every site, while Settings turns it on.
+/// Since 23 Dec 2026 only a site whose Transparency is On (`DarkPagesConfiguration.transparentSites`),
+/// or a subdomain of one, is transparent. Every other page's Boost sheet sets
+/// `--arx-transparent-mode: off`, so Blink fades nothing there, and its page keeps its base
+/// color, so a site that paints no background of its own isn't see-through either. The blur
+/// behind faint bars and floating boxes is `--arx-transparent-blur` in the same sheet.
 ///
 /// Round 6 (Max, 15 Dec 2026): "disable transparent pages automatically in fullscreen since there
 /// is no bg behind". A page whose window is in full screen (`opaquePages`) is opaque on every
@@ -26,33 +25,32 @@ extension ChromiumBrowserEngine {
 	}
 
 	/// What the tab's page takes beside its profile's Boosts: the sites kept opaque, the blur, and
-	/// whether it's opaque everywhere: its window in full screen, or Settings' Transparent websites
-	/// is off (round 7, DEV-1562), when only the profile's sites whose Transparency is On are.
+	/// the profile's sites whose Transparency is On, the only ones transparent (23 Dec 2026), none
+	/// while its window is in full screen. Every other page is opaque.
 	internal func transparentPageStyle(for id: Tab.ID, profile: Profile.ID) -> BoostStyles.Page {
 		let fullScreen = opaquePages.contains(id)
 		return .init(
 			opaqueSites: Set(darkPages.opaqueSites(for: profile)),
 			blur: transparentPageBlur,
-			isOpaque: fullScreen || !darkPages.transparentByDefault,
+			isOpaque: true,
 			transparentSites: fullScreen ? [] : Set(darkPages.transparentSites(for: profile))
 		)
 	}
 
-	/// Whether the tab's page shows opaque: its window is in full screen, or its site's
-	/// Transparency is Off, or Settings' Transparent websites is off and the site's Transparency
-	/// isn't On.
+	/// Whether the tab's page shows opaque: unless its site's Transparency, or its closest parent
+	/// domain's, is On, and its window isn't in full screen. A subdomain kept opaque under a
+	/// transparent site is opaque, as its sheet has it.
 	internal func showsOpaque(_ id: Tab.ID) -> Bool {
-		if opaquePages.contains(id) { return true }
-		let profile = pageProfiles[id]
-		let host = chromiumPage(id)?.navigation.url?.host()
-		guard darkPages.transparentByDefault else {
-			guard let profile, let host else { return true }
+		guard
+			!opaquePages.contains(id),
+			let profile = pageProfiles[id],
+			let host = chromiumPage(id)?.navigation.url?.host()
+		else { return true }
 
-			return !BoostStyles.covers(host, sites: Set(darkPages.transparentSites(for: profile)))
-		}
-		guard let profile, let host else { return false }
-
-		return BoostStyles.covers(host, sites: Set(darkPages.opaqueSites(for: profile)))
+		var choices: [String: SitePageTransparency] = [:]
+		for site in darkPages.transparentSites(for: profile) { choices[site.lowercased()] = .on }
+		for site in darkPages.opaqueSites(for: profile) { choices[site.lowercased()] = .off }
+		return !SitePageTransparency.effective(for: host, in: choices).isOn
 	}
 
 	/// Sets the tabs whose pages show opaque on every site, their window in full screen: the pages

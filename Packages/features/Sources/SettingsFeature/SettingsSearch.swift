@@ -340,9 +340,6 @@ public enum SettingsAnchor: String, CaseIterable, Hashable, Sendable {
 	/// Appearance › Website appearance (DEV-1505 round 7, DEV-1562), which Dark pages became.
 	case websiteAppearance
 
-	/// Appearance › Transparent Pages › Transparent Websites (DEV-1505 round 7, DEV-1562).
-	case transparentWebsites
-
 	case windowBackground
 	case matchSite
 	case windowMaterial

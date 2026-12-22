@@ -395,11 +395,6 @@ public enum AutomationPreferenceKey: String, Codable, CaseIterable, Comparable, 
 	/// while dark pages are on; a look this Arx can't show is refused.
 	case pageLook
 
-	/// Settings › Appearance & Sound › Transparent websites (DEV-1505 round 7, DEV-1562):
-	/// whether the window shows through every site whose site menu doesn't say. Agents see it
-	/// while the `ARX_TRANSPARENT_PAGES` feature flag is on.
-	case transparentWebsites
-
 	// DEV-1144: protected media, under the WebKit sites list.
 	/// `fairPlayInTab` or `webKitPage`.
 	case protectedMediaPlayback
@@ -450,7 +445,6 @@ public enum AutomationPreferenceKey: String, Codable, CaseIterable, Comparable, 
 			.closesPictureInPictureOnReturn, .grainEnabled, .hoverPreviewsEnabled, .hoverPageDetails, .fullHoverPreviews,
 			.shiftHoverLoadsPages, .switchesToLinkTabs, .fetchesUnloadedSiteIcons,
 			.soundsEnabled, .restoresWindowsAtStartup, .opensEmptyPageAtLaunch, .showsUnreadBadges, .hapticsEnabled, .keepsPinnedTabsLoaded, .showsLinkStatus, .widevineAnswer,
-			.transparentWebsites,
 			.matchesSite:
 			.boolean
 		case .protectedMediaPlayback: .choice(ProtectedMediaPlayback.allCases.map(\.rawValue))
@@ -532,7 +526,6 @@ public enum AutomationPreferenceKey: String, Codable, CaseIterable, Comparable, 
 		case .showsLinkStatus: .bool(preferences.showsLinkStatus)
 		case .darkPages: .string(preferences.darkPages.rawValue)
 		case .pageLook: .string(preferences.pageLookPreference.chosen.rawValue)
-		case .transparentWebsites: .bool(preferences.transparentPagesByDefault)
 		case .appTheme: .string(preferences.appTheme.rawValue)
 		case .sidebarPosition: .string(preferences.sidebarPosition.rawValue)
 		case .spaceTransition: .string(preferences.spaceTransition.rawValue)
@@ -652,7 +645,6 @@ extension BrowserPreferences {
 				}
 
 			case let (.pageLook, .string(value)): preferences.pageLookPreference.choose(try Self.choice(value))
-			case let (.transparentWebsites, .bool(value)): preferences.transparentPagesByDefault = value
 			case let (.appTheme, .string(value)): preferences.appTheme = try Self.choice(value)
 			case let (.sidebarPosition, .string(value)): preferences.sidebarPosition = try Self.choice(value)
 			case let (.spaceTransition, .string(value)): preferences.spaceTransition = try Self.choice(value)

@@ -59,30 +59,96 @@ internal struct DarkPagesTests {
 		#expect(light.darkens(URL(string: "https://news.example")!, in: profile))
 	}
 
-	/// DEV-1505 round 7, DEV-1562: with Transparent websites off, only the sites whose
-	/// Transparency is On are transparent; with it on, every site is and none is listed. The
-	/// sites whose Transparency is Off are opaque either way.
+	/// DEV-1505, 23 Dec 2026: only the sites whose Transparency is On are transparent, and those
+	/// whose Transparency is Off are listed so a subdomain of a transparent site can stay opaque.
 	@Test
-	internal func transparentWebsitesListsTheTransparentSites() async throws {
+	internal func onlyTheSitesWhoseTransparencyIsOnAreTransparent() async throws {
 		let profile: Profile.ID = .init(rawValue: UUID())
 		let work: Profile = .init(id: profile, name: "Work", darkPagesOffSites: ["figma.com"])
 		let transparency: [Profile.ID: [String: SitePageTransparency]] = [
 			profile: ["linear.app": .on, "figma.com": .on, "railway.com": .off],
 		]
 
-		let opaque: DarkPagesConfiguration = .init(
-			look: .system, transparentByDefault: false, appearanceIsDark: true, profiles: [work], siteTransparency: transparency
+		let configuration: DarkPagesConfiguration = .init(
+			look: .system, appearanceIsDark: true, profiles: [work], siteTransparency: transparency
 		)
-		#expect(!opaque.transparentByDefault)
-		#expect(opaque.transparentSites(for: profile) == ["figma.com", "linear.app"])
-		#expect(opaque.opaqueSites(for: profile) == ["railway.com"])
+		#expect(configuration.transparentSites(for: profile) == ["figma.com", "linear.app"])
+		#expect(configuration.opaqueSites(for: profile) == ["railway.com"])
 
-		let everywhere: DarkPagesConfiguration = .init(
-			look: .system, transparentByDefault: true, appearanceIsDark: true, profiles: [work], siteTransparency: transparency
+		// Nothing chosen, nothing listed: every page is as it was.
+		let none: DarkPagesConfiguration = .init(look: .original, appearanceIsDark: true, profiles: [work])
+		#expect(none.transparentSites(for: profile).isEmpty)
+		#expect(none.onSites(for: profile).isEmpty)
+		#expect(none.lightSites(for: profile).isEmpty)
+		#expect(none.offSites(for: profile) == ["figma.com"])
+	}
+
+	/// DEV-1505, 23 Dec 2026: while Website appearance is Original, a transparent site whose Page
+	/// look is Default gets System, its subdomains too; an opaque one stays Original; a look the
+	/// site, or a parent domain, chose wins, an explicit Original included. No saved look changes.
+	@Test
+	internal func aTransparentSiteOnDefaultGetsSystemWhileWebsiteAppearanceIsOriginal() async throws {
+		let profile: Profile.ID = .init(rawValue: UUID())
+		let work: Profile = .init(id: profile, name: "Work", darkPagesOffSites: ["figma.com"])
+		let transparency: [Profile.ID: [String: SitePageTransparency]] = [
+			profile: [
+				"github.com": .on, "gist.github.com": .off,
+				"linear.app": .on, "figma.com": .on, "railway.com": .off, "docs.example": .on,
+			],
+		]
+		let looks: [Profile.ID: [String: SitePageLook]] = [profile: ["linear.app": .light, "example": .dark]]
+		let url = { (text: String) in URL(string: text)! }
+
+		for isDark in [true, false] {
+			let configuration: DarkPagesConfiguration = .init(
+				look: .original, appearanceIsDark: isDark, profiles: [work],
+				siteLooks: looks, siteTransparency: transparency, availability: .all
+			)
+			let system: PageTone = isDark ? .dark : .light
+			#expect(configuration.tone(of: url("https://github.com/x"), in: profile) == system, "\(isDark)")
+			#expect(configuration.tone(of: url("https://api.github.com"), in: profile) == system, "\(isDark)")
+			#expect(configuration.tone(of: url("https://gist.github.com"), in: profile) == .original, "\(isDark)")
+			#expect(configuration.tone(of: url("https://linear.app"), in: profile) == .light, "\(isDark)")
+			#expect(configuration.tone(of: url("https://www.figma.com"), in: profile) == .original, "\(isDark)")
+			#expect(configuration.tone(of: url("https://docs.example"), in: profile) == .dark, "\(isDark)")
+			#expect(configuration.tone(of: url("https://railway.com"), in: profile) == .original, "\(isDark)")
+			#expect(configuration.tone(of: url("https://news.example.org"), in: profile) == .original, "\(isDark)")
+			#expect(!configuration.isActive && !configuration.lightensByDefault)
+		}
+
+		// With another look every Default site follows it, transparent or not.
+		let dark: DarkPagesConfiguration = .init(
+			look: .dark, appearanceIsDark: false, profiles: [work], siteTransparency: transparency, availability: .all
 		)
-		#expect(everywhere.transparentByDefault)
-		#expect(everywhere.transparentSites(for: profile).isEmpty)
-		#expect(everywhere.opaqueSites(for: profile) == ["railway.com"])
+		#expect(dark.onSites(for: profile).isEmpty && dark.lightSites(for: profile).isEmpty)
+		#expect(dark.tone(of: url("https://github.com"), in: profile) == .dark)
+		#expect(dark.tone(of: url("https://gist.github.com"), in: profile) == .dark)
+
+		// Without transparent pages, or without dark pages, no look changes.
+		for availability: PageLookAvailability in [.init(darkPages: true, lightPages: true), .init(transparentPages: true)] {
+			let unchanged: DarkPagesConfiguration = .init(
+				look: .original, appearanceIsDark: true, profiles: [work],
+				siteTransparency: transparency, availability: availability
+			)
+			#expect(unchanged.tone(of: url("https://github.com"), in: profile) == .original, "\(availability)")
+		}
+
+		#expect(DarkPagesConfiguration.defaultLook(.original, transparency: .on, availability: .all) == .system)
+		#expect(DarkPagesConfiguration.defaultLook(.original, transparency: .off, availability: .all) == .original)
+		#expect(DarkPagesConfiguration.defaultLook(.light, transparency: .on, availability: .all) == .light)
+	}
+
+	/// A site's own Transparency, else its closest parent domain's, else Off.
+	@Test
+	internal func aSitesTransparencyIsItsOwnOrItsParentDomains() async throws {
+		let sites: [String: SitePageTransparency] = ["github.com": .on, "gist.github.com": .off]
+		#expect(SitePageTransparency.effective(for: "github.com", in: sites) == .on)
+		#expect(SitePageTransparency.effective(for: "API.github.com", in: sites) == .on)
+		#expect(SitePageTransparency.effective(for: "a.gist.github.com", in: sites) == .off)
+		#expect(SitePageTransparency.effective(for: "notgithub.com", in: sites) == .off)
+		#expect(SitePageTransparency.inherited(by: "github.com", in: sites) == .off)
+		#expect(SitePageTransparency.inherited(by: "gist.github.com", in: sites) == .on)
+		#expect(SitePageTransparency.inherited(by: "[::1]", in: sites) == .off)
 	}
 
 	@Test
@@ -221,14 +287,8 @@ internal struct DarkPagesTests {
 		#expect(AutomationPreferenceKey.pageLook.value(in: preferences) == .string("light"))
 		#expect(AutomationPreferenceKey.darkPages.value(in: preferences) == .string("off"))
 
-		// Transparent websites is a switch of its own, which a look leaves alone.
-		#expect(AutomationPreferenceKey.transparentWebsites.schema == .boolean)
-		#expect(AutomationPreferenceKey.transparentWebsites.value(in: preferences) == .bool(false))
-		preferences = try preferences.applying([.init(key: .transparentWebsites, value: .bool(true))])
-		#expect(preferences.transparentPagesByDefault)
-		preferences = try preferences.applying([.init(key: .transparentWebsites, value: .bool(false))])
-		#expect(!preferences.transparentPagesByDefault)
-		#expect(preferences.pageLook == .light)
+		// There's no Transparent websites for agents since 23 Dec 2026.
+		#expect(!AutomationPreferenceKey.allCases.map(\.rawValue).contains("transparentWebsites"))
 
 		for invalid: AutomationPreferenceValue in [.string("sepia"), .string("Dark"), .string("transparent"), .bool(true)] {
 			#expect(throws: AutomationFailure.invalidValue) {

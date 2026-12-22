@@ -239,10 +239,11 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	/// pages scale in Blink's style adjustment (`translucent_backgrounds_overlay.py`), which the
 	/// engine turns on for this flag, and need an engine with it and
 	/// `ArxEngineSetPageTransparentBackground`; WebKit pages run `TransparentPageStyles`' script.
-	/// With it on, a site's page look in the site menu can keep it opaque (Dark, Light) or make it
-	/// Transparent, and Settings › Appearance & Sound offers Transparent websites, off by default
-	/// (20 Dec 2026). A transparent page always blurs what's behind its faint bars and floating
-	/// boxes (DEV-1505 round 3; no switch since 20 Dec 2026). Off, none of it shows. Read by the engine, ChromiumBrowserEngine,
+	/// With it on, the site menu's Transparency makes one site transparent; there's no global
+	/// switch (Settings' Transparent websites is gone since 23 Dec 2026). A transparent site whose
+	/// look is Default gets System while Website appearance is Original. A transparent page always
+	/// blurs what's behind its faint bars and floating boxes (no switch since 20 Dec 2026). Off,
+	/// none of it shows and no look changes. Read by the engine, ChromiumBrowserEngine,
 	/// WebKitBrowserEngine, ViewerItemFeature, MainFeature and SettingsFeature.
 	case transparentPages = "ARX_TRANSPARENT_PAGES"
 

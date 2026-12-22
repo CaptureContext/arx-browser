@@ -79,10 +79,6 @@ public struct MainFeature {
 		/// Default.
 		public var defaultPageLook: SitePageLook
 
-		/// Settings' Transparent websites (DEV-1562): what the site menu's Transparency names as
-		/// Default.
-		public var transparentPagesByDefault: Bool
-
 		/// The device capture last taken in this window, which the popover opens with.
 		public var deviceCaptureStyle: DeviceCaptureStyle
 		public var isClosing: Bool
@@ -276,7 +272,6 @@ public struct MainFeature {
 			self.darkPagesOffered = false
 			self.pageLooks = .init()
 			self.defaultPageLook = .original
-			self.transparentPagesByDefault = false
 			self.deviceCaptureStyle = .default
 			self.isClosing = false
 			self.sidebarWidth = sidebarWidth

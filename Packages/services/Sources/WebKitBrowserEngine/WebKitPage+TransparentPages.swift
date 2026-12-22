@@ -27,5 +27,8 @@ extension WebKitPage {
 			forMainFrameOnly: true,
 			in: Self.scriptWorld
 		))
+		// Opaque until the router gives it its profile's sites (23 Dec 2026): a private page never
+		// gets them, and must not fade everywhere.
+		setBoosts([:], page: .init(isOpaque: true))
 	}
 }

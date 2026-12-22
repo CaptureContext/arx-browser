@@ -237133,55 +237133,55 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background colors on pages turn faint, the page itself most and headers least, so the window shows through while text, images, video, controls and menus stay. Experimental: some sites may be hard to read."
+            "value": "The site menu's Transparency turns a site's background colors faint, the page itself most and headers least, so the window shows through while text, images, video, controls and menus stay. No site is transparent until you choose. Experimental: some sites may be hard to read."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background colors on pages turn faint, the page itself most and headers least, so the window shows through while text, images, video, controls and menus stay. Experimental: some sites may be hard to read."
+            "value": "The site menu's Transparency turns a site's background colors faint, the page itself most and headers least, so the window shows through while text, images, video, controls and menus stay. No site is transparent until you choose. Experimental: some sites may be hard to read."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background colors on pages turn faint, the page itself most and headers least, so the window shows through while text, images, video, controls and menus stay. Experimental: some sites may be hard to read."
+            "value": "The site menu's Transparency turns a site's background colors faint, the page itself most and headers least, so the window shows through while text, images, video, controls and menus stay. No site is transparent until you choose. Experimental: some sites may be hard to read."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background colors on pages turn faint, the page itself most and headers least, so the window shows through while text, images, video, controls and menus stay. Experimental: some sites may be hard to read."
+            "value": "The site menu's Transparency turns a site's background colors faint, the page itself most and headers least, so the window shows through while text, images, video, controls and menus stay. No site is transparent until you choose. Experimental: some sites may be hard to read."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background colors on pages turn faint, the page itself most and headers least, so the window shows through while text, images, video, controls and menus stay. Experimental: some sites may be hard to read."
+            "value": "The site menu's Transparency turns a site's background colors faint, the page itself most and headers least, so the window shows through while text, images, video, controls and menus stay. No site is transparent until you choose. Experimental: some sites may be hard to read."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background colors on pages turn faint, the page itself most and headers least, so the window shows through while text, images, video, controls and menus stay. Experimental: some sites may be hard to read."
+            "value": "The site menu's Transparency turns a site's background colors faint, the page itself most and headers least, so the window shows through while text, images, video, controls and menus stay. No site is transparent until you choose. Experimental: some sites may be hard to read."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background colors on pages turn faint, the page itself most and headers least, so the window shows through while text, images, video, controls and menus stay. Experimental: some sites may be hard to read."
+            "value": "The site menu's Transparency turns a site's background colors faint, the page itself most and headers least, so the window shows through while text, images, video, controls and menus stay. No site is transparent until you choose. Experimental: some sites may be hard to read."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background colors on pages turn faint, the page itself most and headers least, so the window shows through while text, images, video, controls and menus stay. Experimental: some sites may be hard to read."
+            "value": "The site menu's Transparency turns a site's background colors faint, the page itself most and headers least, so the window shows through while text, images, video, controls and menus stay. No site is transparent until you choose. Experimental: some sites may be hard to read."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background colors on pages turn faint, the page itself most and headers least, so the window shows through while text, images, video, controls and menus stay. Experimental: some sites may be hard to read."
+            "value": "The site menu's Transparency turns a site's background colors faint, the page itself most and headers least, so the window shows through while text, images, video, controls and menus stay. No site is transparent until you choose. Experimental: some sites may be hard to read."
           }
         }
       },
@@ -256822,7 +256822,7 @@
       }
     },
     "pageTransparency.siteRow": {
-      "comment": "The site menu's row that chooses whether the window shows through the backgrounds of the page's site, while transparent pages are on: On, Off, or the default, which follows Settings.",
+      "comment": "The site menu's row that chooses whether the window shows through the backgrounds of the page's site, while transparent pages are on: On, Off, or the default, which is Off unless a parent domain chose.",
       "extractionState": "manual",
       "generatesSymbol": false,
       "localizations": {
@@ -257000,250 +257000,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "关"
-          }
-        }
-      }
-    },
-    "transparentPages.section": {
-      "comment": "Settings › Appearance & Sound: the heading of the section for transparent pages, whose backgrounds let the window show through.",
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transparente Seiten"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transparent pages"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Páginas transparentes"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pages transparentes"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "透明なページ"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Przezroczyste strony"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Прозрачные страницы"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Прозорі сторінки"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "透明页面"
-          }
-        }
-      }
-    },
-    "transparentPages.byDefault": {
-      "comment": "Settings › Appearance & Sound › Transparent pages: the switch that makes every site transparent unless its site menu's Transparency says otherwise.",
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transparente Websites"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transparent websites"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sitios web transparentes"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sites web transparents"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "透明なWebサイト"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Przezroczyste witryny"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Прозрачные сайты"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Прозорі сайти"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "透明网站"
-          }
-        }
-      }
-    },
-    "transparentPages.byDefaultExplanation": {
-      "comment": "Settings › Appearance & Sound › Transparent pages: the footer under the Transparent websites switch. Transparency is the site menu's row, page look the site menu's other row.",
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das Fenster scheint durch die Hintergründe jeder Website, unabhängig von ihrer Seitendarstellung, und was hinter den durchscheinenden Leisten und schwebenden Feldern einer Seite liegt, wird weichgezeichnet. Ist dies aus, sind nur die Websites transparent, für die du „Transparenz“ in ihrem Website-Menü einschaltest."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The window shows through the backgrounds of every site, whatever its page look, and what's behind a page's faint bars and floating boxes is blurred. Off, only the sites whose Transparency you turn on in their site menu are transparent."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La ventana se ve a través de los fondos de todos los sitios, sea cual sea su aspecto de la página, y lo que hay detrás de las barras y los recuadros flotantes tenues de una página se desenfoca. Si está desactivado, solo son transparentes los sitios en los que activas “Transparencia” en su menú del sitio."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La fenêtre apparaît à travers les arrière-plans de tous les sites, quelle que soit leur apparence de la page, et ce qui se trouve derrière les barres et les cadres flottants estompés d’une page est flouté. Désactivé, seuls les sites dont vous activez « Transparence » dans leur menu du site sont transparents."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ページの外観にかかわらず、すべてのサイトの背景を通してウインドウが見え、ページの薄いバーやフローティングボックスの背後はぼかされます。オフのときは、サイトメニューで「透明度」をオンにしたサイトだけが透明になります。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Okno prześwituje przez tła wszystkich witryn, niezależnie od ich wyglądu strony, a to, co jest za bladymi paskami i pływającymi polami strony, jest rozmyte. Gdy to jest wyłączone, przezroczyste są tylko witryny, dla których włączysz „Przezroczystość” w ich menu witryny."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Окно просвечивает сквозь фон каждого сайта, каким бы ни был вид его страницы, а то, что находится за бледными панелями и плавающими блоками страницы, размывается. Если выключено, прозрачны только сайты, для которых в меню сайта включена «Прозрачность»."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вікно просвічує крізь тло кожного сайту, хоч би яким був вигляд його сторінки, а те, що за блідими панелями й плаваючими блоками сторінки, розмивається. Якщо вимкнено, прозорі лише сайти, для яких у меню сайту ввімкнено «Прозорість»."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无论页面外观如何，窗口都会透过每个网站的背景显示出来，页面中淡化的栏和浮动框后面的内容会被模糊。关闭时，只有在网站菜单中打开了“透明度”的网站才会透明。"
-          }
-        }
-      }
-    },
-    "settingsSearch.keywords.transparentWebsites": {
-      "comment": "Settings search: extra words that find Transparent websites, separated by commas.",
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "transparent, Transparenz, Glas, durchsichtig, durchscheinend, deckend, Website-Hintergründe, Weichzeichnen, Milchglas"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "transparent, transparency, glass, see-through, translucent, opaque, website backgrounds, blur, frosted"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "transparente, transparencia, cristal, traslúcido, translúcido, opaco, fondos de sitios web, desenfoque, esmerilado"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "transparent, transparence, verre, voir à travers, translucide, opaque, arrière-plans des sites web, flou, givré"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "透明, 透明度, ガラス, 透ける, 半透明, 不透明, Webサイトの背景, ぼかし, すりガラス"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "przezroczysty, przezroczystość, szkło, prześwitujący, półprzezroczysty, nieprzezroczysty, tła witryn, rozmycie, matowe"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "прозрачный, прозрачность, стекло, просвечивает, полупрозрачный, непрозрачный, фон сайтов, размытие, матовый"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "прозорий, прозорість, скло, просвічує, напівпрозорий, непрозорий, тло сайтів, розмиття, матовий"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "透明,透明度,玻璃,透视,半透明,不透明,网站背景,模糊,磨砂"
           }
         }
       }

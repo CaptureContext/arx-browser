@@ -3,8 +3,9 @@ import Foundation
 import MainFeature
 import _ComposableArchitecture
 
-/// Dark pages and page looks (DEV-1020, DEV-1562): Settings' Website appearance and Transparent
-/// websites, the Dark Page command and the site menu's switch, Page look and Transparency.
+/// Dark pages and page looks (DEV-1020, DEV-1562): Settings' Website appearance, the Dark Page
+/// command and the site menu's switch, Page look and Transparency. There's no Transparent
+/// websites since 23 Dec 2026: a site is transparent only while its own Transparency is On.
 ///
 /// Settings knows what's available (`ARX_DARK_PAGES` and an engine that has them, an engine that
 /// lightens too, `ARX_TRANSPARENT_PAGES`); every window offers the command and the switch while
@@ -39,11 +40,6 @@ extension AppFeature.State {
 		if main.defaultPageLook != look { main.defaultPageLook = look }
 		for id in windows.ids where windows[id: id]?.defaultPageLook != look {
 			windows[id: id]?.defaultPageLook = look
-		}
-		let transparent = settings.appearance.general.transparentPagesByDefault
-		if main.transparentPagesByDefault != transparent { main.transparentPagesByDefault = transparent }
-		for id in windows.ids where windows[id: id]?.transparentPagesByDefault != transparent {
-			windows[id: id]?.transparentPagesByDefault = transparent
 		}
 	}
 

@@ -99,26 +99,28 @@ internal struct SitePageLookTests {
 				#expect(read.pageLookPreference.chosen == .init(darkPages: mode), "\(mode) \(transparent)")
 				#expect(read.transparentPagesByDefault == transparent, "\(mode) \(transparent)")
 
+				// Transparent by default is kept but does nothing since 23 Dec 2026: no site is
+				// transparent, and none changes its look, until its own Transparency is On.
 				for isDark in [true, false] {
 					let configuration: DarkPagesConfiguration = .init(
 						look: read.pageLookPreference.chosen,
-						transparentByDefault: read.transparentPagesByDefault,
 						appearanceIsDark: isDark,
 						profiles: [profile],
 						availability: engine
 					)
 					#expect(configuration.darkens(url, in: profile.id) == mode.isActive(appearanceIsDark: isDark))
-					#expect(configuration.transparentByDefault == transparent)
+					#expect(configuration.transparentSites(for: profile.id).isEmpty)
 				}
 			}
 		}
 
-		// Transparent websites is off by default since 20 Dec 2026: a file without it, from 0.5.0
-		// or a fresh install, reads Off, a saved On stays On, and so does a new set of preferences.
+		// What Transparent websites saved is kept as it was, written back unchanged.
 		#expect(try !preferences(["darkPages": "always"]).transparentPagesByDefault)
-		#expect(try preferences(["darkPages": "always", "transparentPagesByDefault": true]).transparentPagesByDefault)
+		let kept = try preferences(["darkPages": "always", "transparentPagesByDefault": true])
+		#expect(kept.transparentPagesByDefault)
+		let rewritten = try JSONSerialization.jsonObject(with: JSONEncoder().encode(kept)) as? [String: Any]
+		#expect(rewritten?["transparentPagesByDefault"] as? Bool == true)
 		#expect(!BrowserPreferences().transparentPagesByDefault)
-		#expect(!BrowserPreferences().general.transparentPagesByDefault)
 
 		// The blur's switch is gone: a saved one is read past and not written back.
 		let blurred = try preferences(["transparentPageBlur": true, "transparentPagesByDefault": true])
@@ -207,7 +209,6 @@ internal struct SitePageLookTests {
 
 			// Choosing a look leaves Transparency as it was: they are separate settings.
 			#expect(!read.transparentPagesByDefault, "\(look)")
-			#expect(!read.general.transparentPagesByDefault, "\(look)")
 		}
 	}
 
@@ -255,8 +256,9 @@ internal struct SitePageLookTests {
 		}
 	}
 
-	/// A site's look and its Transparency don't touch each other: every pair gives the look's
-	/// tone and the Transparency's list.
+	/// A look a site chose and its Transparency don't touch each other: every pair gives the
+	/// look's tone and the Transparency's list. A site on Default is the one exception: while
+	/// Website appearance is Original, Transparency On gives it System (23 Dec 2026).
 	@Test
 	internal func aSitesLookAndTransparencyAreIndependent() async throws {
 		let profile: Profile = .init(id: .init(rawValue: UUID()), name: "Work", darkPagesOffSites: ["original.example"])
@@ -265,29 +267,23 @@ internal struct SitePageLookTests {
 		]
 		let sites = ["original.example", "dark.example", "light.example", "system.example", "default.example"]
 		for transparency: SitePageTransparency? in [.on, .off, nil] {
-			for byDefault in [true, false] {
-				let stored: [Profile.ID: [String: SitePageTransparency]] =
-					transparency.map { value in [profile.id: Dictionary(uniqueKeysWithValues: sites.map { ($0, value) })] } ?? [:]
-				let configuration: DarkPagesConfiguration = .init(
-					look: .original,
-					transparentByDefault: byDefault,
-					appearanceIsDark: true,
-					profiles: [profile],
-					siteLooks: looks,
-					siteTransparency: stored
-				)
-				let tone = { (site: String) in configuration.tone(of: URL(string: "https://\(site)")!, in: profile.id) }
-				#expect(tone("original.example") == .original)
-				#expect(tone("dark.example") == .dark)
-				#expect(tone("light.example") == .light)
-				#expect(tone("system.example") == .dark)
-				#expect(tone("default.example") == .original)
-				#expect(configuration.transparentByDefault == byDefault)
-				#expect(configuration.opaqueSites(for: profile.id) == (transparency == .off ? sites.sorted() : []))
-
-				// The transparent sites are listed only where the default leaves a site opaque.
-				#expect(configuration.transparentSites(for: profile.id) == (transparency == .on && !byDefault ? sites.sorted() : []))
-			}
+			let stored: [Profile.ID: [String: SitePageTransparency]] =
+				transparency.map { value in [profile.id: Dictionary(uniqueKeysWithValues: sites.map { ($0, value) })] } ?? [:]
+			let configuration: DarkPagesConfiguration = .init(
+				look: .original,
+				appearanceIsDark: true,
+				profiles: [profile],
+				siteLooks: looks,
+				siteTransparency: stored
+			)
+			let tone = { (site: String) in configuration.tone(of: URL(string: "https://\(site)")!, in: profile.id) }
+			#expect(tone("original.example") == .original)
+			#expect(tone("dark.example") == .dark)
+			#expect(tone("light.example") == .light)
+			#expect(tone("system.example") == .dark)
+			#expect(tone("default.example") == (transparency == .on ? .dark : .original))
+			#expect(configuration.opaqueSites(for: profile.id) == (transparency == .off ? sites.sorted() : []))
+			#expect(configuration.transparentSites(for: profile.id) == (transparency == .on ? sites.sorted() : []))
 		}
 	}
 
@@ -305,7 +301,7 @@ internal struct SitePageLookTests {
 		for look in [SitePageLook.original, .system, .dark] {
 			for isDark in [true, false] {
 				let configuration: DarkPagesConfiguration = .init(
-					look: look, transparentByDefault: false, appearanceIsDark: isDark, profiles: [profile],
+					look: look, appearanceIsDark: isDark, profiles: [profile],
 					siteLooks: looks, siteTransparency: transparency, availability: engine
 				)
 
@@ -340,19 +336,6 @@ internal struct SitePageLookTests {
 		#expect(darkening.lightSites(for: profile.id).isEmpty)
 		#expect(darkening.offSites(for: profile.id) == ["b.example", "d.example"])
 		#expect(darkening.onSites(for: profile.id) == ["a.example"])
-	}
-
-	/// Before DEV-1562 a site left as it draws itself was also kept opaque. The sites that were
-	/// get a Transparency of Off, once; one that already has a Transparency keeps it.
-	@Test
-	internal func theSitesOpaqueBeforeTransparencyAreTheOriginalOnesWithoutOne() async throws {
-		let work: Profile = .init(id: .init(rawValue: UUID()), name: "Work", darkPagesOffSites: ["figma.com", "linear.app"])
-		let home: Profile = .init(id: .init(rawValue: UUID()), name: "Home")
-		let sites = SitePageTransparency.sitesOpaqueBeforeTransparency(
-			profiles: [work, home],
-			stored: [work.id: ["linear.app": .on, "news.example": .off]]
-		)
-		#expect(sites == [work.id: ["figma.com"]])
 	}
 
 	// MARK: - Already dark, already light

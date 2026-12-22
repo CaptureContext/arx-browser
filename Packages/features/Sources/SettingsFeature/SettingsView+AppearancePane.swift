@@ -22,13 +22,6 @@ extension SettingsView {
 				destination: .row(.appearance, .websiteAppearance)
 			),
 			.init(
-				String.localized(.appUI.transparentPages.byDefault),
-				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.transparentWebsites)),
-				in: .appearance,
-				trail: [String.localized(.appUI.transparentPages.section)],
-				destination: .row(.appearance, .transparentWebsites)
-			),
-			.init(
 				String.localized(.appUI.appearance.windowBackground),
 				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.windowBackground)),
 				in: .appearance,
@@ -121,23 +114,6 @@ internal struct SettingsAppearancePane: View {
 			: String.localized(.appUI.websiteAppearance.explanationDark)
 	}
 
-	/// Transparent pages (DEV-1505, DEV-1562), while their feature flag is on: whether sites are
-	/// transparent unless their site menu's Transparency says otherwise, whatever their look.
-	private var transparentWebsitesSection: some View {
-		SettingsSection(
-			String.localized(.appUI.transparentPages.section),
-			footer: String.localized(.appUI.transparentPages.byDefaultExplanation)
-		) {
-			SettingsToggle(
-				String.localized(.appUI.transparentPages.byDefault),
-				isOn: Binding(
-					get: { store.general.transparentPagesByDefault },
-					set: { store.send(.ui(.transparentWebsites($0))) }
-				)
-			)
-		}
-	}
-
 	internal var body: some View {
 		VStack(alignment: .leading, spacing: SettingsMetrics.cardSpacing) {
 			AppThemePicker(
@@ -149,10 +125,6 @@ internal struct SettingsAppearancePane: View {
 			if store.darkPagesAvailable {
 				websiteAppearanceSection
 					.settingsAnchor(.websiteAppearance)
-			}
-			if store.transparentPagesAvailable {
-				transparentWebsitesSection
-					.settingsAnchor(.transparentWebsites)
 			}
 			AppearanceSettingsSection(store: store)
 				.settingsAnchor(.windowBackground)
