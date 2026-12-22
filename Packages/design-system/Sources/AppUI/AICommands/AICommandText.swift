@@ -30,24 +30,10 @@ extension BuiltInAICommand {
 }
 
 extension AICommand {
-	/// The symbol its rows show.
+	/// The symbol its rows show: the default when it has none, or one this Mac can't draw.
 	public var displaySymbol: String {
-		symbol ?? Self.defaultSymbol
+		symbol.map { SymbolAvailability.drawable($0, fallback: Self.defaultSymbol) } ?? Self.defaultSymbol
 	}
-
-	/// The symbols a person can pick for a command.
-	public static let symbolChoices: [String] = [
-		"wand.and.stars",
-		"sparkles",
-		"text.quote",
-		"list.bullet.clipboard",
-		"character.bubble",
-		"lightbulb",
-		"magnifyingglass",
-		"pencil.line",
-		"checklist",
-		"envelope",
-	]
 
 	/// What `{selection}` becomes in a prompt when Arx couldn't read the page's selection: the
 	/// assistant is told to read it itself, with its browser tools if it may.

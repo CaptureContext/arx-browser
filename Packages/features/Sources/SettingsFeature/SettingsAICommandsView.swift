@@ -284,28 +284,18 @@ private struct AICommandEditor: View {
 				onSubmit: { store.send(.ui(.saveCommand)) },
 				onDelete: store.isNewCommand ? nil : { store.send(.ui(.deleteCommand(draft.id))) }
 			) {
-				HStack(spacing: 10) {
+				// The icon comes first, a square button like App Links' app, then the name.
+				HStack(spacing: 8) {
+					AICommandIconButton(symbol: draft.symbol) { symbol in
+						var changed = draft
+						changed.symbol = symbol
+						store.send(.ui(.commandDraftChanged(changed)))
+					}
 					SettingsTextField(
 						String.localized(.appUI.common.name),
 						text: binding(draft, \.name),
 						prompt: String.localized(.appUI.aiCommands.nameExample)
 					)
-					Picker(
-						String.localized(.appUI.management.icon),
-						selection: Binding(
-							get: { draft.displaySymbol },
-							set: { symbol in
-								var changed = draft
-								changed.symbol = symbol == AICommand.defaultSymbol ? nil : symbol
-								store.send(.ui(.commandDraftChanged(changed)))
-							}
-						)
-					) {
-						ForEach(AICommand.symbolChoices, id: \.self) { symbol in
-							Image(systemName: symbol).tag(symbol)
-						}
-					}
-					.frame(width: 120)
 				}
 				SettingsFieldFrame(String.localized(.appUI.aiCommands.prompt)) {
 					TemplateField(

@@ -37,7 +37,8 @@ private struct SidebarTabIcon: ViewModifier {
 
 	internal func body(content: Content) -> some View {
 		Group {
-			if let icon = item.customIcon {
+			// A symbol this Mac can't draw, synced from another, shows the site's icon instead.
+			if let icon = item.customIcon, icon.isEmoji || SymbolAvailability.canDraw(icon.rawValue) {
 				SpaceIconImage(icon)
 					.font(.system(size: size - 2, weight: .medium))
 					.frame(width: size, height: size)

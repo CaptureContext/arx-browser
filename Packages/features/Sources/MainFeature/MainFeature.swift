@@ -1888,7 +1888,7 @@ extension MainFeature.State {
 					title: space.name,
 					subtitle: sidebar.organization.profiles[id: space.profileID]?.name ?? "",
 					actionTitle: String.localized(.appUI.command.switchToSpace),
-					symbol: (space.icon ?? .dot).symbolName
+					symbol: SymbolAvailability.drawable((space.icon ?? .dot).symbolName, fallback: SpaceIcon.stack.rawValue)
 				),
 				intent: .selectSpace(space.id),
 				destination: .space(space.profileID)
